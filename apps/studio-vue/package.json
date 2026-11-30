@@ -1,0 +1,18 @@
+{
+  "name": "@arcade/studio-vue",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5174 --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@arcade/core": "workspace:*",
+    "@arcade/editor": "workspace:*",
+    "@arcade/renderer-pixi": "workspace:*",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0"
+  }
+}

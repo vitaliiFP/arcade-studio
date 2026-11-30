@@ -1,0 +1,13 @@
+{
+  "name": "@arcade/renderer-pixi",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./art": "./src/art.ts"
+  },
+  "dependencies": {
+    "@arcade/editor": "workspace:*",
+    "pixi.js": "^8.15.0"
+  }
+}

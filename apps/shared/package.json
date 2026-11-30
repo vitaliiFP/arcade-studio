@@ -1,0 +1,12 @@
+{
+  "name": "@arcade/studio-shared",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@arcade/core": "workspace:*",
+    "@arcade/editor": "workspace:*",
+    "@arcade/renderer-pixi": "workspace:*",
+    "zod": "^4.6.7",
+    "@arcade/runtime": "workspace:*"
+  }
+}

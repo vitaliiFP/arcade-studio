@@ -1,0 +1,9 @@
+{
+  "name": "@arcade/runtime",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@arcade/core": "workspace:*"
+  }
+}

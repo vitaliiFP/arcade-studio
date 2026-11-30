@@ -1,0 +1,21 @@
+{
+  "name": "@arcade/studio-react",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@arcade/core": "workspace:*",
+    "@arcade/editor": "workspace:*",
+    "@arcade/renderer-pixi": "workspace:*",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0"
+  }
+}
