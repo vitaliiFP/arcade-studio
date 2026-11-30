@@ -1,3 +1,5 @@
+import type { TextComponent } from './text';
+export * from './text';
 export * from './breakout';
 import { assertAnimation, type Animation } from './animation';
 export * from './animation';
@@ -35,6 +37,7 @@ export interface Entity {
   readonly enabled: boolean;
   readonly childrenIds: readonly string[];
   readonly components: readonly [Transform] | readonly [Transform, Sprite];
+  readonly text?: TextComponent;
 }
 
 export interface Scene {
@@ -77,6 +80,7 @@ export type EditCommand =
   | { type: 'entity.duplicate'; sceneId: string; entityId: string; ids: Readonly<Record<string, string>> }
   | { type: 'entity.reorder'; sceneId: string; entityId: string; offset: -1 | 1 }
   | { type: 'entity.reparent'; sceneId: string; entityId: string; parentId: string | null }
+  | { type: 'entity.text'; sceneId: string; entityId: string; text?: TextComponent }
   | { type: 'entity.sprite'; sceneId: string; entityId: string; assetId: AssetId }
   | { type: 'asset.add'; id: string; image: ImageAsset }
   | { type: 'asset.remove'; id: string }
@@ -152,6 +156,13 @@ export function assertProject(project: Project): void {
   for (const [id, entity] of Object.entries(scene.entities)) {
     if (entity.id !== id || !validId(id) || !entity.name.trim() || entity.name.length > 80) {
       throw new DomainError('invalid-entity', 'Entity ID or name is invalid.');
+    }
+    const text = entity.text;
+    if (text && (text.type !== 'text' || !text.content.trim() || text.content.length > 240 ||
+      text.content.split('\n').length > 8 || !inRange(text.fontSize, 6, 192) || !inRange(text.opacity, 0, 1) ||
+      !/^#[0-9a-f]{6}$/i.test(text.color) || !['left', 'center', 'right'].includes(text.align) ||
+      (text.variable !== undefined && !Object.hasOwn(project.game?.variables ?? {}, text.variable)))) {
+      throw new DomainError('invalid-text', 'Use 1–240 characters, up to eight lines, a valid style and a declared game variable.');
     }
     const [transform, sprite] = entity.components;
     if (transform?.type !== 'transform' || !validVector(transform.position, -100000, 100000) ||
@@ -333,6 +344,13 @@ export function applyCommand(project: Project, command: EditCommand): Project {
         const name = command.name.trim();
         if (name === entity.name) return project;
         changed = { ...entity, name };
+      } else if (command.type === 'entity.text') {
+        const next = command.text;
+        const current = entity.text;
+        if ((next === undefined && current === undefined) || (next && current && next.content === current.content &&
+          next.fontSize === current.fontSize && next.color === current.color && next.opacity === current.opacity &&
+          next.align === current.align && next.variable === current.variable)) return project;
+        changed = { ...entity, text: next ? { ...next } : undefined };
       } else if (command.type === 'entity.sprite') {
         const [transform, sprite] = entity.components;
         if (sprite?.assetId === command.assetId) return project;

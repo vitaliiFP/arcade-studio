@@ -1,6 +1,6 @@
 import { Interpreter, type LogicContext } from './logic';
 import {
-  assertProject, clipTime, sampleEntity, compose, getEntity, identity, type Action, type Actor, type Collider,
+  assertProject, clipTime, sampleEntity, resolveText, type ResolvedText, type TextComponent, compose, getEntity, identity, type Action, type Actor, type Collider,
   type GameDefinition, type Key, type Matrix, type Project, type Sprite, type Variable, type Vector2,
 } from '@arcade/core';
 
@@ -11,6 +11,11 @@ export interface WorldObject {
   readonly id: string;
   readonly matrix: Matrix;
   readonly sprite: Sprite;
+}
+export interface WorldLabel {
+  readonly id: string;
+  readonly matrix: Matrix;
+  readonly text: ResolvedText;
 }
 interface Body {
   id: string;
@@ -24,6 +29,7 @@ interface Body {
   timer?: number;
   actor?: Actor;
   sprite?: Sprite;
+  text?: TextComponent;
   spawned: boolean;
 }
 interface PendingSpawn {
@@ -63,6 +69,36 @@ function contact(a: Body, b: Body, first: Collider, second: Collider) {
   return { touching, crossed };
 }
 
+// A conservative swept bound only removes pairs that cannot reach narrow phase.
+function collisionCandidates(bodies: readonly Body[]): number[][] {
+  const padding = 1e-8;
+  const rows: number[][] = bodies.map(() => []);
+  const intervals = bodies.map((body, index) => {
+    const { shape, size, offset } = body.actor!.collider!;
+    const halfX = size.x / 2 + padding;
+    const halfY = (shape === 'circle' ? size.x : size.y) / 2 + padding;
+    const x = offset?.x ?? 0;
+    const y = offset?.y ?? 0;
+    return {
+      index, left: Math.min(body.previous.x, body.x) + x - halfX,
+      right: Math.max(body.previous.x, body.x) + x + halfX,
+      top: Math.min(body.previous.y, body.y) + y - halfY,
+      bottom: Math.max(body.previous.y, body.y) + y + halfY,
+    };
+  }).sort((a, b) => a.left - b.left);
+  for (let i = 0; i < intervals.length; i++) {
+    const a = intervals[i]!;
+    for (let j = i + 1; j < intervals.length; j++) {
+      const b = intervals[j]!;
+      if (b.left > a.right) break;
+      if (a.top > b.bottom || b.top > a.bottom) continue;
+      rows[Math.min(a.index, b.index)]!.push(Math.max(a.index, b.index));
+    }
+  }
+  for (const row of rows) row.sort((a, b) => a - b);
+  return rows;
+}
+
 export class GameWorld {
   private readonly bodies = new Map<string, Body>();
   private overlaps = new Set<string>();
@@ -76,6 +112,7 @@ export class GameWorld {
   private tick = 0;
   private readonly animation?: NonNullable<Project['animation']>['clips'][number];
   private readonly interpreter?: Interpreter;
+  private readonly hasPositionNodes: boolean;
   private previousInput = new Set<Key>();
 
   constructor(private readonly project: Project) {
@@ -83,6 +120,7 @@ export class GameWorld {
     this.definition = project.game;
     this.animation = project.animation?.clips.find(({ id }) => id === project.animation?.active);
     if (project.logic) this.interpreter = new Interpreter(project.logic);
+    this.hasPositionNodes = project.logic?.nodes.some(({ type }) => type === 'set-position') ?? false;
     this.seed = this.definition?.seed ?? 0;
     this.values = Object.assign(Object.create(null), this.definition?.variables);
     const [scene] = project.scenes;
@@ -94,7 +132,7 @@ export class GameWorld {
       const [transform, sprite] = entity.components;
       const matrix = compose(parent, transform);
       const actor = this.definition && Object.hasOwn(this.definition.actors, id) ? this.definition.actors[id] : undefined;
-      this.add(id, matrix, actor, sprite, actor?.velocity, false);
+      this.add(id, matrix, actor, sprite, actor?.velocity, false, entity.text);
       for (const child of [...entity.childrenIds].reverse()) stack.push({ id: child, parent: matrix });
     }
   }
@@ -109,8 +147,11 @@ export class GameWorld {
     return name ? { name, value: this.values[name] } : undefined;
   }
 
-  objects(): WorldObject[] {
-    const result: WorldObject[] = [];
+  objects(): WorldObject[] { return this.view().objects; }
+
+  view(): { objects: WorldObject[]; labels: WorldLabel[] } {
+    const objects: WorldObject[] = [];
+    const labels: WorldLabel[] = [];
     const poses = new Map<string, { matrix: Matrix; sprite?: Sprite }>();
     const clip = this.animation;
     if (clip) {
@@ -129,13 +170,11 @@ export class GameWorld {
     for (const body of this.bodies.values()) {
       const pose = poses.get(body.id);
       const matrix = pose?.matrix ?? body.matrix;
-      if (body.sprite) result.push({
-        id: body.id,
-        matrix: [matrix[0], matrix[1], matrix[2], matrix[3], body.x + matrix[4] - body.matrix[4], body.y + matrix[5] - body.matrix[5]],
-        sprite: pose?.sprite ?? body.sprite,
-      });
+      const placed: Matrix = [matrix[0], matrix[1], matrix[2], matrix[3], body.x + matrix[4] - body.matrix[4], body.y + matrix[5] - body.matrix[5]];
+      if (body.sprite) objects.push({ id: body.id, matrix: placed, sprite: pose?.sprite ?? body.sprite });
+      if (body.text) labels.push({ id: body.id, matrix: placed, text: resolveText(body.text, this.values) });
     }
-    return result;
+    return { objects, labels };
   }
 
   step(input: Input) {
@@ -221,13 +260,17 @@ export class GameWorld {
     }
 
     const active = [...this.bodies.values()].filter((body) => body.actor?.collider);
+    // A graph can reposition a later participant during collision handling.
+    const candidates = active.length > 12 && !this.hasPositionNodes ? collisionCandidates(active) : undefined;
     const nextOverlaps = new Set<string>();
     let actions = 0;
     for (let i = 0; i < active.length && !this.over; i++) {
       const a = active[i]!;
       const ca = a.actor!.collider!;
-      for (let j = i + 1; j < active.length && !this.over; j++) {
-        const b = active[j]!;
+      const row = candidates?.[i];
+      const count = row?.length ?? active.length - i - 1;
+      for (let index = 0; index < count && !this.over; index++) {
+        const b = active[row ? row[index]! : i + 1 + index]!;
         const cb = b.actor!.collider!;
         if (!ca.mask.includes(cb.layer) || !cb.mask.includes(ca.layer) || removed.has(a.id) || removed.has(b.id)) continue;
         const pair = JSON.stringify([a.id, b.id]);
@@ -301,12 +344,12 @@ export class GameWorld {
     }
   }
 
-  private add(id: string, matrix: Matrix, actor: Actor | undefined, sprite: Sprite | undefined, velocity: Vector2 | undefined, spawned: boolean) {
+  private add(id: string, matrix: Matrix, actor: Actor | undefined, sprite: Sprite | undefined, velocity: Vector2 | undefined, spawned: boolean, text?: TextComponent) {
     if (this.bodies.size >= maximumBodies) { this.fail('Runtime entity budget exceeded.'); return; }
     const [, , , , x, y] = matrix;
     this.bodies.set(id, {
       id, matrix, x, y, previous: { x, y }, vx: velocity?.x ?? 0, vy: velocity?.y ?? 0,
-      cooldown: 0, actor, sprite, spawned,
+      cooldown: 0, actor, sprite, spawned, text,
     });
   }
 

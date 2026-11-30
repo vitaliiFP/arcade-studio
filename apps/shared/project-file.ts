@@ -11,6 +11,10 @@ const entity = z.strictObject({
   name: z.string(),
   enabled: z.boolean(),
   childrenIds: z.array(z.string()),
+  text: z.strictObject({
+    type: z.literal('text'), content: z.string(), fontSize: z.number(), color: z.string(),
+    opacity: z.number(), align: z.enum(['left', 'center', 'right']), variable: z.string().optional(),
+  }).optional(),
   components: z.union([z.tuple([transform]), z.tuple([transform, sprite])]),
 });
 const scene = z.strictObject({

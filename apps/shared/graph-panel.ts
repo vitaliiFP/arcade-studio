@@ -1,7 +1,10 @@
-import { gameKeys, graphFromGame, registry, type LogicGraph, type LogicNode, type NodeType } from '@arcade/core';
+import { graphFromGame, registry, type LogicGraph, type LogicNode, type NodeType } from '@arcade/core';
 import type { StudioSession } from '@arcade/editor';
-import { logicSchema } from './game-schema';
-import { button, collapsible, element, label, numberInput, select } from './widgets';
+import {
+  actionFields, Fields, keyOptions, layersOf, movementDefault, movementFields, optionIds,
+  ruleLayers, shootingDefault, shootingFields, spawnDefault, spawnFields,
+} from './game-fields';
+import { button, collapsible, element, label, select } from './widgets';
 
 const empty: LogicGraph = { nodes: [], edges: [] };
 
@@ -22,6 +25,7 @@ export function mountLogic(host: HTMLElement, session: StudioSession, report: (m
       const warning = body.querySelector('[data-logic-message]');
       if (warning) warning.textContent = result.message;
     }
+    return result.ok;
   };
   let previous: LogicGraph | undefined;
   let selectedId = '';
@@ -39,7 +43,7 @@ export function mountLogic(host: HTMLElement, session: StudioSession, report: (m
     message.dataset.logicMessage = '';
     message.setAttribute('aria-live', 'polite');
     body.replaceChildren(banner, controls, message);
-    if (!project.logic) return;
+    if (!project.logic || !game) return;
 
     const map = element('div', '', 'logic-map');
     const connected = new Map(graph.nodes.map((node) => [node.id, 0]));
@@ -95,8 +99,12 @@ export function mountLogic(host: HTMLElement, session: StudioSession, report: (m
     const kinds = Object.keys(registry).map((type) => [type, type] as const);
     const picker = select(kinds, 'on-start');
     const actor = session.getSnapshot().selectedEntityIds[0] ?? Object.keys(project.scenes[0].entities)[0] ?? '';
-    const prefab = Object.keys(game?.prefabs ?? {})[0] ?? '';
-    const availableActor = game?.actors[actor];
+    const prefabs = Object.keys(game.prefabs);
+    const prefab = prefabs[0] ?? '';
+    const availableActor = game.actors[actor];
+    const layers = layersOf(game);
+    const actorOptions = Object.values(project.scenes[0].entities).map(({ id, name }) => [id, name] as const);
+    const booleanVariables = Object.keys(game.variables).filter((id) => typeof game.variables[id] === 'boolean');
     const nodeDefaults = (type: NodeType): LogicNode => {
       const id = crypto.randomUUID();
       switch (type) {
@@ -104,70 +112,95 @@ export function mountLogic(host: HTMLElement, session: StudioSession, report: (m
         case 'on-update':
         case 'if': return { id, type };
         case 'on-key': return { id, type, key: 'Space' };
-        case 'on-collision': return { id, type, layers: game?.collisions[0]?.layers ?? ['', ''] };
-        case 'move': return { id, type, actor, options: availableActor?.movement ?? { speed: 260, bounds: true, keys: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] } };
-        case 'shoot': return { id, type, actor, options: availableActor?.shooting ?? { key: 'Space', cooldown: .2, prefab, offset: { x: 0, y: -20 }, velocity: { x: 0, y: -400 } } };
-        case 'timed-spawn': return { id, type, actor, options: availableActor?.spawn ?? { interval: 1, prefab, min: { x: 100, y: 0 }, max: { x: 800, y: 0 }, velocity: { x: 0, y: 100 } } };
+        case 'on-collision': return { id, type, layers: game.collisions[0]?.layers ?? [layers[0] ?? '', layers[1] ?? layers[0] ?? ''] };
+        case 'move': return { id, type, actor, options: availableActor?.movement ?? movementDefault };
+        case 'shoot': return { id, type, actor, options: availableActor?.shooting ?? shootingDefault(prefab) };
+        case 'timed-spawn': return { id, type, actor, options: availableActor?.spawn ?? spawnDefault(prefab) };
         case 'action': return { id, type, action: { type: 'finish' } };
         case 'get-position': return { id, type, actor };
         case 'set-position': return { id, type, actor, fallback: { x: 100, y: 100 } };
-        case 'variable': return { id, type, variable: Object.keys(game?.variables ?? {}).find((name) => typeof game?.variables[name] === 'boolean') ?? '' };
+        case 'variable': return { id, type, variable: booleanVariables[0] ?? '' };
       }
     };
-    const nodeEditor = element('textarea');
-    nodeEditor.rows = 10;
-    nodeEditor.setAttribute('aria-label', 'Node configuration');
+    const fields = element('div', '', 'game-fields');
     const selected = graph.nodes.find(({ id }) => id === selectedId);
-    const quick = element('div', '', 'logic-quick-fields');
+    let readNode: () => LogicNode;
     const configure = (node: LogicNode) => {
-      nodeEditor.value = JSON.stringify(node, null, 2);
-      quick.replaceChildren();
-      const changeNumber = (caption: string, value: number, update: (value: number) => LogicNode) => {
-        const input = numberInput(value);
-        input.onchange = () => { nodeEditor.value = JSON.stringify(update(input.valueAsNumber), null, 2); };
-        quick.append(label(caption, input));
-      };
-      if (node.type === 'move') changeNumber('Node movement speed', node.options.speed,
-        (speed) => ({ ...node, options: { ...node.options, speed } }));
-      if (node.type === 'shoot') changeNumber('Node shot cooldown', node.options.cooldown,
-        (cooldown) => ({ ...node, options: { ...node.options, cooldown } }));
-      if (node.type === 'timed-spawn') changeNumber('Node spawn interval', node.options.interval,
-        (interval) => ({ ...node, options: { ...node.options, interval } }));
-      if (node.type === 'action' && node.action.type === 'add') {
-        const action = node.action;
-        changeNumber('Node variable increment', action.value, (value) => ({ ...node, action: { ...action, value } }));
-      }
-      if (node.type === 'on-key') {
-        const key = select(gameKeys.map((key) => [key, key]), node.key);
-        key.onchange = () => { nodeEditor.value = JSON.stringify({ ...node, key: key.value }, null, 2); };
-        quick.append(label('Node key', key));
+      fields.replaceChildren();
+      const form = new Fields(fields);
+      const actor = 'actor' in node ? form.choice('Target entity', actorOptions, node.actor).read : () => '';
+      switch (node.type) {
+        case 'on-key': {
+          const key = form.choice('Node key', keyOptions, node.key).read;
+          readNode = () => ({ ...node, key: key() });
+          break;
+        }
+        case 'on-collision': {
+          const read = ruleLayers(form, node.layers, layers);
+          readNode = () => ({ ...node, layers: read() });
+          break;
+        }
+        case 'move': {
+          const read = movementFields(form, node.options, 'Node movement speed');
+          readNode = () => ({ ...node, actor: actor(), options: read() });
+          break;
+        }
+        case 'shoot': {
+          const read = shootingFields(form, node.options, prefabs, 'Node shot cooldown');
+          readNode = () => ({ ...node, actor: actor(), options: read() });
+          break;
+        }
+        case 'timed-spawn': {
+          const read = spawnFields(form, node.options, prefabs, 'Node spawn interval');
+          readNode = () => ({ ...node, actor: actor(), options: read() });
+          break;
+        }
+        case 'action': {
+          const read = actionFields(form, node.action, game, 'Node variable increment');
+          readNode = () => ({ ...node, action: read() });
+          break;
+        }
+        case 'get-position': readNode = () => ({ ...node, actor: actor() }); break;
+        case 'set-position': {
+          const fallback = form.point('Fallback position', node.fallback);
+          readNode = () => ({ ...node, actor: actor(), fallback: fallback() });
+          break;
+        }
+        case 'variable': {
+          const variable = form.choice('Boolean variable', optionIds(booleanVariables), node.variable).read;
+          readNode = () => ({ ...node, variable: variable() });
+          break;
+        }
+        default: readNode = () => node;
       }
     };
     configure(selected ?? nodeDefaults('on-start'));
     if (selected) picker.value = selected.type;
-    picker.onchange = () => { selectedId = ''; configure(nodeDefaults(picker.value as NodeType)); };
-    const advanced = element('details');
-    advanced.append(element('summary', 'Node JSON'), nodeEditor);
-    const form = element('section');
-    form.append(element('h3', 'Node'), label('Node type', picker), quick, advanced, button('Apply node', () => {
-      try {
-        const data = JSON.parse(nodeEditor.value);
-        const target = selectedId;
-        if (target && data.id !== target) throw new Error('Keep the existing node ID when editing.');
-        const nodes = target ? graph.nodes.map((node) => node.id === target ? data : node) : [...graph.nodes, data];
-        const next = logicSchema.parse({ ...graph, nodes });
-        const before = previous;
-        updateGraph(next);
-        if (before !== previous) { selectedId = data.id; draw(); }
-      } catch (error) { message.textContent = error instanceof Error ? error.message : 'Invalid node.'; }
-    }));
-    if (selected) form.append(button('Remove node', () => {
+    picker.onchange = () => {
       selectedId = '';
-      updateGraph({
-        nodes: graph.nodes.filter(({ id }) => id !== selected.id),
-        edges: graph.edges.filter(({ sourceNodeId, targetNodeId }) => ![sourceNodeId, targetNodeId].includes(selected.id)),
+      const remove = form.querySelector('[data-remove-node]');
+      remove?.remove();
+      configure(nodeDefaults(picker.value as NodeType));
+    };
+    const form = element('section');
+    form.append(element('h3', 'Node'), label('Node type', picker), fields, button('Apply node', () => {
+      const data = readNode();
+      const target = selectedId;
+      selectedId = data.id;
+      const nodes = target ? graph.nodes.map((node) => node.id === target ? data : node) : [...graph.nodes, data];
+      if (!updateGraph({ ...graph, nodes })) selectedId = target;
+    }), button('New node', () => { selectedId = ''; draw(); }));
+    if (selected) {
+      const remove = button('Remove node', () => {
+        selectedId = '';
+        updateGraph({
+          nodes: graph.nodes.filter(({ id }) => id !== selected.id),
+          edges: graph.edges.filter(({ sourceNodeId, targetNodeId }) => ![sourceNodeId, targetNodeId].includes(selected.id)),
+        });
       });
-    }));
+      remove.dataset.removeNode = '';
+      form.append(remove);
+    }
     edits.append(form);
 
     const connections = element('section');

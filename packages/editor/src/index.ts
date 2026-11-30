@@ -3,7 +3,7 @@ import type { ClockPort, GameWorld } from '@arcade/runtime';
 import { DocumentSession, type PersistencePort } from './persistence';
 export { StorageConflict, type PersistencePort, type StoredProject } from './persistence';
 import {
-  applyCommand, assertProject, compose, identity, sampleEntity, type Clip, DomainError, freezeDocument, getEntity, makeEntity,
+  applyCommand, assertProject, compose, identity, sampleEntity, defaultText, resolveText, type Clip, type ResolvedText, DomainError, freezeDocument, getEntity, makeEntity,
   type Matrix, type AssetId, type EditCommand, type Project, type Sprite, type Transform, type Vector2,
 } from '@arcade/core';
 
@@ -100,20 +100,23 @@ export class EditorStore {
   }
 }
 
-export interface RenderObject {
+export interface SceneView {
   readonly id: string;
   readonly matrix: Matrix;
   readonly parentMatrix: Matrix;
-  readonly sprite: Sprite;
   readonly selected: boolean;
   readonly transform?: Transform;
 }
+
+export interface RenderObject extends SceneView { readonly sprite: Sprite }
+export interface RenderLabel extends SceneView { readonly text: ResolvedText }
 
 export interface RenderFrame {
   readonly source: 'editor' | 'runtime';
   readonly scrubbing?: boolean;
   readonly settings: Project['settings'];
   readonly objects: readonly RenderObject[];
+  readonly labels: readonly RenderLabel[];
   readonly images?: Project['images'];
 }
 
@@ -136,6 +139,7 @@ export function positionAfterDrag(parentMatrix: Matrix, start: Vector2, end: Vec
 export function projectFrame(snapshot: EditorSnapshot, preview?: { id: string; transform: Transform }, animation?: { clip: Clip; time: number }): RenderFrame {
   const scene = snapshot.project.scenes[0];
   const objects: RenderObject[] = [];
+  const labels: RenderLabel[] = [];
   const pending = scene.rootEntityIds.map((id) => ({ id, parentMatrix: identity })).reverse();
   while (pending.length) {
     const { id, parentMatrix } = pending.pop()!;
@@ -145,10 +149,12 @@ export function projectFrame(snapshot: EditorSnapshot, preview?: { id: string; t
     const transform = preview?.id === id ? preview.transform : sampled?.transform ?? entity.components[0];
     const sprite = sampled?.sprite ?? entity.components[1];
     const matrix = compose(parentMatrix, transform);
-    if (sprite) objects.push({ id, matrix, parentMatrix, sprite, transform, selected: snapshot.selectedEntityIds.includes(id) });
+    const view = { id, matrix, parentMatrix, transform, selected: snapshot.selectedEntityIds.includes(id) };
+    if (sprite) objects.push({ ...view, sprite });
+    if (entity.text) labels.push({ ...view, text: resolveText(entity.text, snapshot.project.game?.variables) });
     for (const childId of [...entity.childrenIds].reverse()) pending.push({ id: childId, parentMatrix: matrix });
   }
-  return { source: 'editor', scrubbing: Boolean(animation), settings: snapshot.project.settings, images: snapshot.project.images, objects };
+  return { source: 'editor', scrubbing: Boolean(animation), settings: snapshot.project.settings, images: snapshot.project.images, objects, labels };
 }
 
 export class StudioSession {
@@ -204,6 +210,18 @@ export class StudioSession {
       type: 'entity.create', sceneId,
       entity: makeEntity(id, names[assetId] ?? snapshot.project.images?.[assetId]?.name.slice(0, 80) ?? 'Sprite', settings.width / 2, settings.height / 2, assetId),
     });
+    if (result.ok) this.select(id);
+    return result;
+  }
+
+  addText(): CommandResult {
+    const { entrySceneId: sceneId, settings } = this.getSnapshot().project;
+    const id = this.newId();
+    const result = this.dispatch({ type: 'entity.create', sceneId, entity: {
+      id, name: 'Text', enabled: true, childrenIds: [], text: defaultText,
+      components: [{ type: 'transform', position: { x: settings.width / 2, y: settings.height / 2 },
+        rotation: 0, scale: { x: 1, y: 1 } }],
+    } });
     if (result.ok) this.select(id);
     return result;
   }
@@ -285,10 +303,16 @@ export class StudioSession {
   private paint(world?: GameWorld) {
     if (!this.renderer) return;
     const snapshot = this.getSnapshot();
-    this.renderer.present(world ? {
+    if (!world) {
+      this.renderer.present(projectFrame(snapshot, undefined, this.animationPreview));
+      return;
+    }
+    const view = world.view();
+    this.renderer.present({
       source: 'runtime', settings: snapshot.project.settings, images: snapshot.project.images,
-      objects: world.objects().map((item) => ({ ...item, parentMatrix: identity, selected: false })),
-    } : projectFrame(snapshot, undefined, this.animationPreview));
+      objects: view.objects.map((item) => ({ ...item, parentMatrix: identity, selected: false })),
+      labels: view.labels.map((item) => ({ ...item, parentMatrix: identity, selected: false })),
+    });
   }
 
   private run(operation: () => CommandResult): CommandResult {

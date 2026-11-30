@@ -23,6 +23,7 @@
     "apps/**/*.vue",
     "packages/**/*.ts",
     "tests/**/*.ts",
-    "*.config.ts"
+    "*.config.ts",
+    "scripts/**/*.ts"
   ]
 }

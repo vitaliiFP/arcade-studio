@@ -84,6 +84,7 @@ function Studio({ session }: { session: StudioSession }) {
             {selected.components[1] && <><h3>Sprite</h3><div className="sprite-value"><span>Asset</span><strong>{selected.components[1].assetId}</strong></div></>}
           </div>
         </> : <p className="empty">Select an entity to inspect its properties.</p>}
+        <div className="inspector-tools" />
       </aside>
     </main>
 

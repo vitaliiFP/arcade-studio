@@ -1,11 +1,10 @@
 import { art, palettes } from './art';
 import { Application, Container, Graphics, Matrix, Sprite as PixiSprite, Text, Texture } from 'pixi.js';
-import { positionAfterDrag, type RenderFrame, type RendererPort } from '@arcade/editor';
+import { positionAfterDrag, type RenderFrame, type RendererPort, type RenderLabel, type SceneView } from '@arcade/editor';
 
 interface Point { x: number; y: number }
 
-type FrameObject = RenderFrame['objects'][number];
-type Transform = NonNullable<FrameObject['transform']>;
+type Transform = NonNullable<SceneView['transform']>;
 type Tool = 'move' | 'rotate' | 'scale';
 
 interface ViewportInteraction {
@@ -16,7 +15,7 @@ interface ViewportInteraction {
 
 type PointerGesture =
   | { mode: 'pan'; pointer: number; start: Point; initial: Point }
-  | { mode: Tool; pointer: number; start: Point; initial: Transform; target: FrameObject; preview?: Transform };
+  | { mode: Tool; pointer: number; start: Point; initial: Transform; target: SceneView; preview?: Transform };
 
 function drawObject(view: Graphics, object: RenderFrame['objects'][number], showPixels = true) {
   const { assetId, size, opacity } = object.sprite;
@@ -78,6 +77,7 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
   host.append(canvas);
 
   const views = new Map<string, { node: Container; graphics: Graphics; image: PixiSprite; sprite?: RenderFrame['objects'][number]['sprite']; selected?: boolean; url?: string }>();
+  const labels = new Map<string, { node: Container; text: Text; outline: Graphics; style?: RenderLabel['text']; selected?: boolean }>();
   const textures = new Map<string, { loading: HTMLImageElement; texture?: Texture }>();
   let frame: RenderFrame | undefined;
   let previousSettings: RenderFrame['settings'] | undefined;
@@ -112,7 +112,13 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
       gesture = { mode: 'pan', pointer: event.pointerId, start: screen, initial: { ...pan } };
     } else if (event.button === 0 && !frame.scrubbing) {
       const start = worldPoint(screen);
-      const target = [...frame.objects].reverse().find((object) => {
+      const label = [...frame.labels].reverse().find((item) => {
+        const view = labels.get(item.id);
+        if (!view) return false;
+        const { x, y } = new Matrix(...item.matrix).applyInverse(start);
+        return view.text.getLocalBounds().containsPoint(x, y);
+      });
+      const target = label ?? [...frame.objects].reverse().find((object) => {
         const point = new Matrix(...object.matrix).applyInverse(start);
         return Math.abs(point.x) <= object.sprite.size.x / 2 && Math.abs(point.y) <= object.sprite.size.y / 2;
       });
@@ -278,6 +284,44 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
         view.url = url;
       }
     }
+    const visibleLabels = new Set(next.labels.map(({ id }) => id));
+    for (const [id, view] of labels) {
+      if (visibleLabels.has(id)) continue;
+      labels.delete(id);
+      view.node.destroy({ children: true });
+    }
+    for (const label of next.labels) {
+      let view = labels.get(label.id);
+      if (!view) {
+        const node = new Container();
+        const text = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif' } });
+        const outline = new Graphics();
+        node.addChild(text, outline);
+        view = { node, text, outline };
+        labels.set(label.id, view);
+      }
+      world.addChild(view.node);
+      view.node.setFromMatrix(new Matrix(...label.matrix));
+      const { content, color, fontSize, opacity, align } = label.text;
+      const previous = view.style;
+      if (!previous || content !== previous.content || color !== previous.color || fontSize !== previous.fontSize ||
+          opacity !== previous.opacity || align !== previous.align || view.selected !== label.selected) {
+        view.text.text = content;
+        view.text.style.fill = color;
+        view.text.style.fontSize = fontSize;
+        view.text.style.lineHeight = fontSize * 1.25;
+        view.text.style.align = align;
+        view.text.alpha = opacity;
+        view.text.anchor.set(align === 'left' ? 0 : align === 'right' ? 1 : .5, .5);
+        view.outline.clear();
+        if (label.selected) {
+          const { minX, minY, width, height } = view.text.getLocalBounds();
+          view.outline.rect(minX - 5, minY - 5, width + 10, height + 10).stroke({ color: 0x65e6c4, alpha: .65, width: 1 });
+        }
+        view.style = label.text;
+        view.selected = label.selected;
+      }
+    }
     paint();
   }
 
@@ -301,6 +345,7 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
       canvas.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
       views.clear();
+      labels.clear();
       for (const { loading, texture } of textures.values()) {
         loading.onload = loading.onerror = null;
         texture?.destroy(true);

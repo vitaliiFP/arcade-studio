@@ -93,6 +93,7 @@ onScopeDispose(() => {
           </div>
         </template>
         <p v-else class="empty">Select an entity to inspect its properties.</p>
+        <div class="inspector-tools" />
       </aside>
     </main>
 

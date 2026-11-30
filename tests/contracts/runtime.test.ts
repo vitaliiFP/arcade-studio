@@ -114,3 +114,49 @@ describe('logic and animation', () => {
     expect(x).toBe(480);
   });
 });
+
+describe('scene text and swept collision broad phase', () => {
+  it('resolves a scene label against authored and live variables and preserves undo and portable data', async () => {
+    const { defaultText } = await import('../../packages/core/src');
+    const { decodeLocalProject, encodeLocalProject } = await import('../../apps/shared/project-file');
+    const session = new StudioSession(new EditorStore(createDemoProject()), () => 'counter-label');
+    expect(session.addText()).toEqual({ ok: true });
+    const original = session.getSnapshot();
+    expect(session.dispatch({ type: 'entity.text', sceneId: 'flight-deck', entityId: 'counter-label',
+      text: { ...defaultText, content: 'Score: {value}', variable: 'missing' } })).toMatchObject({ code: 'invalid-text' });
+    expect(session.getSnapshot()).toBe(original);
+    expect(session.dispatch({ type: 'entity.text', sceneId: 'flight-deck', entityId: 'counter-label',
+      text: { ...defaultText, content: 'Score: {value}', variable: 'score' } })).toEqual({ ok: true });
+    const project = decodeLocalProject(structuredClone(encodeLocalProject(session.getSnapshot().project)));
+    const world = new GameWorld(project);
+    expect(world.view().labels[0]).toMatchObject({ id: 'counter-label', text: { content: 'Score: 0' } });
+    for (let step = 0; step < 100; step++) world.step(shoot);
+    expect(world.view().labels[0]?.text.content).toBe('Score: 100');
+    expect(session.getSnapshot().project.scenes[0].entities['counter-label']?.text?.content).toBe('Score: {value}');
+    session.undo();
+    expect(session.getSnapshot().project.scenes[0].entities['counter-label']?.text?.content).toBe('New text');
+    session.redo();
+    expect(session.getSnapshot().project.scenes[0].entities['counter-label']?.text?.content).toBe('Score: {value}');
+  });
+
+  it('preserves swept contacts, removal order and collision exits with and without candidate pruning', () => {
+    const project = createBreakoutProject();
+    const baseGraph = graphFromGame(project.game!);
+    const optimized = new GameWorld({ ...project, logic: baseGraph });
+    const fallback = new GameWorld({ ...project, logic: {
+      ...baseGraph, nodes: [...baseGraph.nodes, { id: 'unused-position', type: 'set-position', actor: 'paddle', fallback: { x: 0, y: 0 } }],
+    } });
+    const none = new Set<Key>();
+    const move = new Set<Key>(['ArrowRight']);
+    for (let step = 0; step < 480; step++) {
+      const input = step > 220 && step < 255 ? move : none;
+      optimized.step(input);
+      fallback.step(input);
+      expect(optimized.variableValues).toEqual(fallback.variableValues);
+      expect(optimized.collisionExits).toEqual(fallback.collisionExits);
+      expect(optimized.finished).toBe(fallback.finished);
+    }
+    expect(optimized.variableValues.score).toBeGreaterThan(0);
+    expect(optimized.objects()).toEqual(fallback.objects());
+  });
+});

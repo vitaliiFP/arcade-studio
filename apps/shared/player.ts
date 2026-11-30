@@ -30,7 +30,8 @@ function draw() {
     context.fillStyle = index % 7 ? '#273e53' : '#7094b2';
     context.fillRect((index * 223 + 97) % canvas.width, (index * 113 + index * index * 7) % canvas.height, 1, 1);
   }
-  for (const object of world.objects()) {
+  const frame = world.view();
+  for (const object of frame.objects) {
     context.setTransform(...object.matrix);
     const { size, opacity, assetId } = object.sprite;
     context.globalAlpha = opacity;
@@ -50,6 +51,17 @@ function draw() {
         context.fillRect(x * pixelWidth - size.x / 2, y * pixelHeight - size.y / 2, pixelWidth + .02, pixelHeight + .02);
       }));
     }
+    context.globalAlpha = 1;
+  }
+  for (const { matrix, text } of frame.labels) {
+    context.setTransform(...matrix);
+    context.font = `${text.fontSize}px system-ui, sans-serif`;
+    context.textAlign = text.align;
+    context.textBaseline = 'middle';
+    context.fillStyle = text.color;
+    context.globalAlpha = text.opacity;
+    const lines = text.content.split('\n');
+    lines.forEach((line, index) => context.fillText(line, 0, (index - (lines.length - 1) / 2) * text.fontSize * 1.25));
     context.globalAlpha = 1;
   }
   const score = world.hud;

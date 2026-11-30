@@ -24,7 +24,8 @@ Open [React at localhost:5173](http://localhost:5173) or run `pnpm dev:vue` for 
 
 - Use the hierarchy and Inspector to select or edit entities. Use **Canvas tool** to choose Move, Rotate or Scale, hold Alt to pan, and scroll to zoom. Escape cancels a drag. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z work outside input fields.
 - Select **Play** and use arrow keys to move. Space fires in Space Shooter. **Pause**, **Restart** and **Stop** control the isolated runtime. Open either example through **Open example**.
-- **Game configuration** exposes common values in the Inspector and validated JSON for detailed actor, layer, prefab and event rules. **Visual logic** displays nodes and typed connections. Choose **Create graph from gameplay** to convert a game to an editable graph.
+- **Game configuration** has forms for actors, colliders, prefabs, variables and ordered collision rules. **Visual logic** displays nodes, typed connections and node property forms. Choose **Create graph from gameplay** to convert a game to an editable graph.
+- **Scene text** adds a label to an entity or creates a text object. Select a game variable and write `{value}` in the label to show its live value.
 - **Timeline** creates keyframes and clips without editing the base pose during scrubbing. **Asset manager** and **Audio** import local media, preview it and assign it to the project.
 - Changes autosave to IndexedDB. **Export** downloads a portable project for either editor. **Export game HTML** downloads a standalone player.
 

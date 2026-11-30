@@ -108,7 +108,7 @@ h2, h3 { margin: 0; font-size: .875rem; font-weight: 650; }
 .document-busy .workspace, .document-busy .toolbar { opacity: .58; }
 @media (max-width: 700px) { .studio { grid-template-rows: auto auto 1fr auto; } }
 
-.tool-fields select, .logic-dialog select, .logic-dialog textarea { width: 100%; min-width: 0; border: 1px solid #344758; background: #0d151e; border-radius: 5px; color: #e2eaf0; padding: 6px; font: inherit; }
+.tool-fields select, .logic-dialog select { width: 100%; min-width: 0; border: 1px solid #344758; background: #0d151e; border-radius: 5px; color: #e2eaf0; padding: 6px; font: inherit; }
 .field input[type="checkbox"] { width: 16px; height: 16px; }
 .tool-note { margin: 3px 0; color: var(--muted); font-size: .8rem; line-height: 1.45; }
 .asset-results, .edge-list { padding: 0; margin: 0; list-style: none; }
@@ -140,4 +140,14 @@ h2, h3 { margin: 0; font-size: .875rem; font-weight: 650; }
   .studio { height: 100dvh; }
   .hierarchy, .inspector { min-height: 0; overflow: auto; }
 }
-.logic-quick-fields input { border: 1px solid #344758; padding: 5px 8px; border-radius: 5px; background: #0d151e; color: #e2eaf0; }
+
+.gameplay-dialog { width: min(710px, 96vw); }
+.gameplay-dialog .logic-body { display: grid; gap: 12px; }
+.game-fields, .game-fieldset { display: grid; gap: 8px; min-width: 0; }
+.game-fieldset { border: 1px solid var(--border); border-radius: 6px; padding: 10px; }
+.game-fieldset legend { padding-inline: 5px; color: #cef3e9; font-size: .86rem; }
+.game-coordinate { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.game-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 7px; }
+.game-footer { display: flex; justify-content: flex-end; align-items: center; gap: 12px; position: sticky; bottom: 0; padding: 10px 14px; background: #15212c; border-top: 1px solid var(--border); }
+.game-footer .error { flex: 1; margin: 0; }
+.tool-fields .field input[type="color"] { padding: 3px; }
