@@ -15,13 +15,29 @@ flowchart TD
   Player[Standalone Canvas2D player] --> Runtime
 ```
 
-The store publishes immutable authored snapshots. Scene and Inspector edits go through the same commands. GameWorld owns runtime input, spawned actors and variables. It runs at 120 steps per second, clamps catch-up to eight steps, and uses seeded spawn positions. The browser adapter pauses a hidden tab. Pausing, stopping and restarting clear input.
+## Source layout
+
+| Path | Responsibility |
+| --- | --- |
+| `packages/core/src/commands` | Pure project commands and hierarchy edits |
+| `packages/core/src/project`, `scene` | Document types, identity, validation and local transforms |
+| `packages/core/src/game`, `logic`, `animation`, `examples` | Game rules, graph format, timeline sampling and built-in projects |
+| `packages/editor/src/store`, `documents`, `session`, `viewport` | Undo/redo and subscriptions, document lifecycle, editor and Play coordination, render projection |
+| `packages/runtime/src/simulation`, `collision`, `logic`, `world`, `clock` | Step calculations, collision detection, interpreter, mutable game-world orchestration, fixed-step clock |
+| `packages/renderer-pixi/src/drawing`, `sprites`, `viewport` | Drawing routines, built-in art, PixiJS lifecycle and canvas interactions |
+| `apps/shared/app`, `features`, `persistence`, `standalone`, `viewport` | Browser composition, editor panels, IndexedDB and document format, HTML player, browser input and renderer connection |
+
+Package entry points re-export their public API. Internal modules import their concrete dependencies. Document commands return a new value and structurally share untouched branches. The editor store freezes and publishes the result. Simulation calculations, collision queries and scene projections take explicit inputs. I/O and mutable lifecycle live in the store, sessions, runtime coordinator and browser adapters.
+
+## State and phase contracts
+
+The store publishes immutable authored snapshots. Scene and Inspector edits go through the same commands. A failing render detaches the renderer and leaves the editor available. Store observers receive commits independently. GameWorld owns runtime input, spawned actors and variables. It runs at 120 steps per second, clamps catch-up to eight steps, and uses seeded spawn positions. The browser adapter pauses a hidden tab. Pausing, stopping and restarting clear input.
 
 Each game step processes configured input, movement and spawn behaviors before evaluating collision pairs in stable insertion order. At more than 12 active colliders, a sweep over conservative motion bounds removes impossible pairs and restores authored pair order before narrow-phase testing. Graphs with Set Position nodes use exhaustive pair enumeration because an event can move a participant during the same tick. It applies rules in author order and defers spawns to the end of the step. Pending destruction excludes a participant from later rules. Collision entry includes swept samples. Exit reports previously overlapping pairs that separate or are removed. The world caps active bodies at 512 and actions per tick at 2048.
 
-Logic graphs use typed execution and data ports. Connections across types, missing references and cycles are rejected. Execution flows depth first in edge order, with 1024 node evaluations per tick. Data ports read current state. The Space Shooter graph is generated from its authored built-in behaviors and can be edited and run in either app.
+Logic graphs use typed execution and data ports. Connections across types, missing references and cycles are rejected. Execution flows depth first in edge order, with 1024 node evaluations per tick. Data ports read current state. Continuous behavior configured by On Start, On Key or On Collision remains active until the world restarts. A collision activates behavior from the next step. On Update supplies overrides for its current step. Spawned bodies use their prefab behavior. Graph collision handlers follow authored order across both layer orientations.
 
-Animation samples local transform and opacity tracks with segment easing. Preview is transient. In playback, animation overrides visual rotation, scale and opacity, and adds authored position offsets to simulated movement. Collision geometry follows the simulated body position and its configured collider. Exact keyframe timestamps select their value, duplicate timestamps are rejected, and a looping clip wraps after its last instant.
+Animation samples local transform and opacity tracks with segment easing. Preview is transient. In playback, animation overrides visual rotation, scale and opacity, and adds authored position offsets to simulated movement. Collision geometry follows the simulated body position and its configured collider. Descendants inherit runtime translation from their parent in addition to their own motion. A collision-time position update translates the subtree immediately. Removing a parent leaves surviving children at their current world position. Exact keyframe timestamps select their value, duplicate timestamps are rejected, and a looping clip wraps after its last instant.
 
 Text components follow the same local and parent transforms as sprites. They render over sprites and resolve bound placeholders from initial variables in Edit mode and runtime variables during play. PixiJS and the standalone player consume the same resolved text.
 

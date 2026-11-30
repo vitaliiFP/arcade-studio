@@ -1,4 +1,4 @@
-import { standalonePlayer } from '../shared/standalone-vite';
+import { standalonePlayer } from '../shared/standalone/vite-plugin';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 

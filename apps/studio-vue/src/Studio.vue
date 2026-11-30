@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { mountTools } from '../../shared/tools';
+import { mountTools } from '../../shared/app/tools';
 import { computed, onMounted, onScopeDispose, ref, shallowRef } from 'vue';
 import type { CommandResult } from '@arcade/editor';
-import {
-  commitName, commitNumber, connectViewport, editKey, fieldValue, makeStudio,
-  sceneRows, selectedEntity, shortcuts, transformFields,
-} from '../../shared/studio';
+import { makeStudio } from '../../shared/app/create-session';
+import { shortcuts } from '../../shared/app/shortcuts';
+import { sceneRows, selectedEntity } from '../../shared/features/hierarchy/selection';
+import { commitName, commitNumber, editKey } from '../../shared/features/inspector/inputs';
+import { fieldValue, transformFields } from '../../shared/features/inspector/transform-fields';
+import { connectViewport } from '../../shared/viewport/connect';
 
 const session = makeStudio();
 const snapshot = shallowRef(session.getSnapshot());

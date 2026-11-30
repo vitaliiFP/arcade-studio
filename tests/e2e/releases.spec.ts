@@ -116,3 +116,31 @@ test('round-trips graph, timeline and an image across frameworks, then exports a
   await player.getByRole('button', entity('Start game')).click();
   await expect(player.getByRole('status')).toContainText('Playing');
 });
+
+test('reloads its current document after a different project autosaves in another tab', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Save status')).toHaveText('Unsaved');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByLabel('Save status')).toHaveText('Saved');
+
+  const second = await context.newPage();
+  await second.goto(page.url());
+  await expect(second.getByLabel('Save status')).toHaveText('Saved');
+  await second.getByLabel('Open example project').selectOption('breakout');
+  const paddle = second.getByRole('button', { name: 'Paddle', exact: true });
+  await expect(paddle).toBeVisible();
+  await expect(second.getByLabel('Save status')).toHaveText('Saved');
+
+  await page.getByRole('button', { name: 'Player Ship', exact: true }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Background edit');
+  await page.getByLabel('Name', { exact: true }).press('Enter');
+  await expect(page.getByLabel('Save status')).toHaveText('Saved');
+
+  await second.getByRole('button', { name: 'Reload saved', exact: true }).click();
+  await expect(second.getByLabel('Save status')).toHaveText('Saved');
+  await expect(paddle).toBeVisible();
+
+  const fresh = await context.newPage();
+  await fresh.goto(page.url());
+  await expect(fresh.getByRole('button', { name: 'Paddle', exact: true })).toBeVisible();
+});

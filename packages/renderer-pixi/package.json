@@ -4,7 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./art": "./src/art.ts"
+    "./art": "./src/sprites/art.ts"
   },
   "dependencies": {
     "@arcade/editor": "workspace:*",

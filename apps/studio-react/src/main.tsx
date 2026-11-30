@@ -1,12 +1,14 @@
-import { mountTools } from '../../shared/tools';
+import { mountTools } from '../../shared/app/tools';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { CommandResult, StudioSession } from '@arcade/editor';
-import {
-  commitName, commitNumber, connectViewport, editKey, fieldValue, makeStudio,
-  sceneRows, selectedEntity, shortcuts, transformFields,
-} from '../../shared/studio';
-import '../../shared/style.css';
+import { makeStudio } from '../../shared/app/create-session';
+import { shortcuts } from '../../shared/app/shortcuts';
+import { sceneRows, selectedEntity } from '../../shared/features/hierarchy/selection';
+import { commitName, commitNumber, editKey } from '../../shared/features/inspector/inputs';
+import { fieldValue, transformFields } from '../../shared/features/inspector/transform-fields';
+import { connectViewport } from '../../shared/viewport/connect';
+import '../../shared/styles/workspace.css';
 
 function Studio({ session }: { session: StudioSession }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);

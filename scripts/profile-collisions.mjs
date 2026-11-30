@@ -11,9 +11,11 @@ const path = argv[2];
 if (!path) throw new Error('Provide a destination JSON path.');
 const baseline = argv[3];
 if (baseline && !/^[0-9a-f]{7,40}$/.test(baseline)) throw new Error('Use a hexadecimal Git commit for the baseline.');
-const previousRuntime = baseline
-  ? execFileSync('git', ['show', baseline + ':packages/runtime/src/index.ts'], { encoding: 'utf8' })
-  : undefined;
+const gitSource = (file) => execFileSync('git', ['show', baseline + ':packages/runtime/src/' + file], { encoding: 'utf8' });
+const previousRuntime = baseline ? gitSource('index.ts') : undefined;
+if (previousRuntime && !previousRuntime.includes('export class GameWorld')) {
+  throw new Error('Use a pre-refactor baseline commit containing the runtime implementation at its entry point.');
+}
 const { outputFiles } = await build({
   stdin: { contents: "export { profileCollisionSteps } from './scripts/collision-profile-fixture.ts';", resolveDir: cwd() },
   bundle: true, minify: true, write: false, platform: 'browser', globalName: 'ArcadeCollisionProfile', format: 'iife',
@@ -21,7 +23,10 @@ const { outputFiles } = await build({
     name: 'baseline-runtime',
     setup(plugin) {
       plugin.onLoad({ filter: /packages\/runtime\/src\/index\.ts$/ }, ({ path }) => ({
-        contents: previousRuntime, resolveDir: dirname(path), loader: 'ts',
+        contents: previousRuntime.replace("from './logic'", "from './logic/interpreter'"), resolveDir: dirname(path), loader: 'ts',
+      }));
+      plugin.onLoad({ filter: /packages\/runtime\/src\/logic\/interpreter\.ts$/ }, ({ path }) => ({
+        contents: gitSource('logic.ts'), resolveDir: dirname(path), loader: 'ts',
       }));
     },
   }] : [],

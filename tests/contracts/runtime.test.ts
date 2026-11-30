@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assertProject, createBreakoutProject, createDemoProject, graphFromGame, sampleTrack, type Key, type LogicGraph, type Project,
+  applyCommand, assertProject, createBreakoutProject, createDemoProject, graphFromGame, makeEntity, sampleTrack, type Key, type LogicGraph, type Project,
 } from '../../packages/core/src';
 import { FixedLoop, GameWorld } from '../../packages/runtime/src';
 import { EditorStore, StudioSession } from '../../packages/editor/src';
@@ -118,7 +118,7 @@ describe('logic and animation', () => {
 describe('scene text and swept collision broad phase', () => {
   it('resolves a scene label against authored and live variables and preserves undo and portable data', async () => {
     const { defaultText } = await import('../../packages/core/src');
-    const { decodeLocalProject, encodeLocalProject } = await import('../../apps/shared/project-file');
+    const { decodeLocalProject, encodeLocalProject } = await import('../../apps/shared/persistence/project-file');
     const session = new StudioSession(new EditorStore(createDemoProject()), () => 'counter-label');
     expect(session.addText()).toEqual({ ok: true });
     const original = session.getSnapshot();
@@ -158,5 +158,88 @@ describe('scene text and swept collision broad phase', () => {
     }
     expect(optimized.variableValues.score).toBeGreaterThan(0);
     expect(optimized.objects()).toEqual(fallback.objects());
+  });
+});
+
+describe('runtime phase and hierarchy contracts', () => {
+  const right = new Set<Key>(['ArrowRight']);
+  const edge = (id: string, sourceNodeId: string, targetNodeId: string) => ({
+    id, sourceNodeId, targetNodeId, sourcePortId: 'next', targetPortId: 'in',
+  });
+
+  function overlappingShip() {
+    return applyCommand(createDemoProject(), {
+      type: 'entity.move', sceneId: 'flight-deck', entityId: 'player', position: { x: 480, y: 130 },
+    });
+  }
+
+  it('starts continuous behavior from a collision on the following simulation step', () => {
+    const project = overlappingShip();
+    const world = new GameWorld({ ...project, logic: { nodes: [
+      { id: 'contact', type: 'on-collision', layers: ['player', 'enemy'] },
+      { id: 'enabled-move', type: 'move', actor: 'player', options: project.game!.actors.player!.movement! },
+    ], edges: [edge('enable', 'contact', 'enabled-move')] } });
+    const x = () => world.objects().find(({ id }) => id === 'player')!.matrix[4];
+    world.step(right);
+    expect(x()).toBe(480);
+    world.step(right);
+    expect(x()).toBeGreaterThan(480);
+    world.step(new Set());
+    const stopped = x();
+    world.step(new Set());
+    expect(x()).toBe(stopped);
+  });
+
+  it('preserves authored collision rule order across both layer orientations', () => {
+    const project = overlappingShip();
+    const game: NonNullable<Project['game']> = {
+      ...project.game!, collisions: [
+        { layers: ['enemy', 'player'], actions: [{ type: 'destroy', target: 'a' }] },
+        { layers: ['player', 'enemy'], actions: [{ type: 'add', variable: 'score', value: 50 }] },
+      ],
+    };
+    const worlds = [new GameWorld({ ...project, game }), new GameWorld({ ...project, game, logic: graphFromGame(game) })];
+    for (const world of worlds) {
+      world.step(new Set());
+      expect(world.hud?.value).toBe(0);
+      expect(world.objects().some(({ id }) => id === 'drone-beta')).toBe(false);
+    }
+  });
+
+  it('preserves authored prefab behavior in a world using a graph', () => {
+    const { game: original, ...demo } = createDemoProject();
+    const bolt = original!.prefabs.bolt!;
+    const game: NonNullable<Project['game']> = { ...original!, prefabs: { ...original!.prefabs, bolt: {
+      ...bolt, actor: { ...bolt.actor, spawn: { prefab: 'drone', interval: .05,
+        min: { x: 100, y: 100 }, max: { x: 100, y: 100 }, velocity: { x: 0, y: 0 },
+      } },
+    } } };
+    const worlds = [new GameWorld({ ...demo, game }), new GameWorld({ ...demo, game, logic: graphFromGame(game) })];
+    for (const world of worlds) {
+      for (let i = 0; i < 20; i++) world.step(shoot);
+      expect(world.objects().filter(({ sprite }) => sprite.assetId === 'drone')).toHaveLength(6);
+    }
+    expect(worlds[0]!.objects()).toEqual(worlds[1]!.objects());
+  });
+
+  it('uses parent movement for both a descendant sprite and its collider', () => {
+    const project = createDemoProject();
+    const [original] = project.scenes;
+    const scene = { ...original, rootEntityIds: [...original.rootEntityIds, 'trigger'], entities: {
+      ...original.entities,
+      player: { ...original.entities.player!, childrenIds: ['cargo'] },
+      cargo: makeEntity('cargo', 'Cargo', 40, 0, 'beacon'),
+      trigger: makeEntity('trigger', 'Trigger', 550, 408, 'beacon'),
+    } };
+    const game: NonNullable<Project['game']> = { ...project.game!, actors: {
+      ...project.game!.actors,
+      cargo: { collider: { shape: 'box', size: { x: 10, y: 10 }, layer: 'cargo', mask: ['trigger'] } },
+      trigger: { collider: { shape: 'box', size: { x: 10, y: 10 }, layer: 'trigger', mask: ['cargo'] } },
+    }, collisions: [...project.game!.collisions, { layers: ['cargo', 'trigger'], actions: [{ type: 'add', variable: 'score', value: 1 }] }] };
+    const world = new GameWorld({ ...project, scenes: [scene], game });
+    for (let step = 0; step < 12; step++) world.step(right);
+    const x = (id: string) => world.objects().find((item) => item.id === id)!.matrix[4];
+    expect(x('cargo') - x('player')).toBeCloseTo(40);
+    expect(world.hud?.value).toBe(1);
   });
 });

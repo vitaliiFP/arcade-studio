@@ -22,6 +22,7 @@ describe('versioned document session', () => {
     const writes: number[] = [];
     const { studio, documents, rename } = setup({
       async loadActive() { return undefined; },
+      async load() { return undefined; },
       async save(_project, expected) {
         writes.push(expected);
         return writes.length === 1 ? wait.promise : expected + 1;
@@ -47,6 +48,7 @@ describe('versioned document session', () => {
     let fail = true;
     const { studio, documents, rename, project } = setup({
       async loadActive() { return record; },
+      async load() { return record; },
       async save(project, expected) {
         if (fail) throw new Error('Quota exceeded.');
         record = { project, revision: expected + 1 };
@@ -73,6 +75,7 @@ describe('versioned document session', () => {
     const record = { project, revision: 3 };
     const { studio, documents, rename } = setup({
       async loadActive() { return record; },
+      async load() { return record; },
       async save() { throw new StorageConflict('A newer revision exists.'); },
     });
     await documents.initialize();

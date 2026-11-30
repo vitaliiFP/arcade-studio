@@ -40,3 +40,5 @@ node scripts/profile-collisions.mjs /tmp/arcade-collisions-after.json
 ```
 
 Both builds must produce 200 contacts. The raw files also record the final position checksum.
+
+The architecture refactor was rechecked with the same fixture. The median was 0.090 ms per step, with the same 200 contacts and position checksum. The table above records the original optimization experiment.

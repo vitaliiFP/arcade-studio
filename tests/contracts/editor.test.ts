@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { assertProject, createDemoProject, makeEntity, type Project, type Scene } from '../../packages/core/src';
+import { applyCommand, assertProject, createDemoProject, makeEntity, type Project, type Scene } from '../../packages/core/src';
 import { EditorStore, StudioSession, positionAfterDrag, projectFrame } from '../../packages/editor/src';
 
 const sceneId = 'flight-deck';
@@ -149,5 +149,39 @@ describe('studio session', () => {
     expect(first.dispose).toHaveBeenCalledTimes(1);
     expect(second.dispose).toHaveBeenCalledTimes(1);
     expect(session.undo()).toMatchObject({ ok: false, code: 'disposed' });
+  });
+});
+
+describe('pure commands and observer isolation', () => {
+  it('returns a new document without freezing or changing the input project', () => {
+    const original = createDemoProject();
+    const next = applyCommand(original, { type: 'entity.move', sceneId, entityId: shipId, position: { x: 500, y: 408 } });
+    expect(original.scenes[0].entities[shipId]!.components[0].position.x).toBe(480);
+    expect(next.scenes[0].entities[shipId]!.components[0].position.x).toBe(500);
+    expect(Object.isFrozen(original.assets)).toBe(false);
+    expect(next.assets).toBe(original.assets);
+  });
+
+  it('keeps the commit and notifies later observers after renderer and subscriber failures', () => {
+    const observerError = vi.fn();
+    const store = new EditorStore(createDemoProject(), observerError);
+    const studio = new StudioSession(store, () => 'new-id');
+    const draw = vi.fn().mockImplementationOnce(() => {}).mockImplementation(() => { throw new Error('render failed'); });
+    const dispose = vi.fn();
+    const renderError = vi.fn();
+    studio.attachRenderer({ present: draw, dispose }, renderError);
+    studio.subscribe(() => { throw new Error('subscriber failed'); });
+    const later = vi.fn();
+    studio.subscribe(later);
+    expect(studio.move(shipId, { x: 500, y: 408 })).toEqual({ ok: true });
+    expect(studio.getSnapshot().revision).toBe(1);
+    expect(studio.getSnapshot().canUndo).toBe(true);
+    expect(renderError).toHaveBeenCalledTimes(1);
+    expect(observerError).toHaveBeenCalledTimes(1);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(studio.undo()).toEqual({ ok: true });
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect(later).toHaveBeenCalledTimes(2);
   });
 });

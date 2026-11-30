@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoProject } from '../../packages/core/src';
-import { decodeLocalProject, encodeLocalProject } from '../../apps/shared/project-file';
+import { decodeLocalProject, encodeLocalProject } from '../../apps/shared/persistence/project-file';
 
 describe('version 1 local project codec', () => {
   it('round-trips a project and its built-in assets', () => {
