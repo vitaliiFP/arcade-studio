@@ -5,33 +5,47 @@ export interface ClockPort {
   cancel(handle: number): void;
 }
 
+interface Run {
+  handle?: number;
+  timestamp?: number;
+  accumulator: number;
+}
+
 export class FixedLoop {
-  private handle: number | undefined;
-  private timestamp: number | undefined;
-  private accumulator = 0;
+  private run?: Run;
   constructor(private readonly clock: ClockPort, private readonly step: () => boolean, private readonly paint: () => void) {}
 
   start() {
-    if (this.handle === undefined) this.handle = this.clock.request(this.frame);
+    if (this.run) return;
+    const run: Run = { accumulator: 0 };
+    this.run = run;
+    this.schedule(run);
   }
 
   stop() {
-    if (this.handle !== undefined) this.clock.cancel(this.handle);
-    this.handle = this.timestamp = undefined;
-    this.accumulator = 0;
+    const run = this.run;
+    this.run = undefined;
+    if (run?.handle !== undefined) this.clock.cancel(run.handle);
   }
 
-  private frame = (timestamp: number) => {
-    this.handle = undefined;
-    const duration = this.timestamp === undefined ? 0 : Math.min(0.1, Math.max(0, (timestamp - this.timestamp) / 1000));
-    this.timestamp = timestamp;
-    this.accumulator += duration;
-    for (let i = 0; this.accumulator >= fixedStep && i < 8; i++) {
-      this.accumulator -= fixedStep;
-      if (!this.step()) { this.paint(); this.stop(); return; }
+  private schedule(run: Run) {
+    run.handle = this.clock.request((time) => this.frame(run, time));
+  }
+
+  private frame(run: Run, timestamp: number) {
+    if (this.run !== run) return;
+    run.handle = undefined;
+    const duration = run.timestamp === undefined ? 0 : Math.min(0.1, Math.max(0, (timestamp - run.timestamp) / 1000));
+    run.timestamp = timestamp;
+    run.accumulator += duration;
+    for (let i = 0; run.accumulator >= fixedStep && i < 8; i++) {
+      run.accumulator -= fixedStep;
+      const more = this.step();
+      if (this.run !== run) return;
+      if (!more) { this.stop(); this.paint(); return; }
     }
-    this.accumulator %= fixedStep;
+    run.accumulator %= fixedStep;
     this.paint();
-    this.start();
-  };
+    if (this.run === run) this.schedule(run);
+  }
 }

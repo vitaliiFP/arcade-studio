@@ -1,9 +1,9 @@
-import { registry, type LogicEdge, type LogicGraph, type LogicNode, type NodeType, type Vector2 } from '@arcade/core';
+import { registry, type LogicEdge, type LogicGraph, type LogicNode, type NodeType } from '@arcade/core';
 
-export type Data = boolean | Vector2 | undefined;
+import type { LogicData } from './node-effects';
 export interface LogicContext {
-  read(node: LogicNode): Data;
-  execute(node: LogicNode, data: Data): 'next' | 'yes' | 'no';
+  read(node: LogicNode): LogicData;
+  execute(node: LogicNode, data: LogicData): 'next' | 'yes' | 'no';
 }
 
 export class Interpreter {

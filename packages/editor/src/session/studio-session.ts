@@ -107,7 +107,12 @@ export class StudioSession {
     return result;
   }
 
-  addAsset(image: { name: string; url: string }) {
+  get documentVersion() { return this.documents?.version ?? 0; }
+
+  addAsset(image: { name: string; url: string }, expectedVersion = this.documentVersion): CommandResult {
+    if (expectedVersion !== this.documentVersion) {
+      return { ok: false, code: 'stale-document', message: 'The open document changed during the upload.' };
+    }
     return this.dispatch({ type: 'asset.add', id: this.newId(), image });
   }
 

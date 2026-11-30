@@ -1,3 +1,5 @@
+import { playbackCue } from '@arcade/runtime';
+import { createAudioOutput } from '../../playback/audio';
 import type { AudioSettings } from '@arcade/core';
 import type { StudioSession } from '@arcade/editor';
 import { button, collapsible, element, label, select } from '../../ui/widgets';
@@ -7,23 +9,10 @@ const audioTypes = ['audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/ogg'];
 export function mountAudio(host: HTMLElement, session: StudioSession, report: (message: string) => void) {
   const { panel, content } = collapsible('Audio');
   host.append(panel);
-  let player: HTMLAudioElement | undefined;
   let active = true;
-  let previousMode = session.playback?.mode;
-  let previousScore = session.playback?.getSnapshot().hud?.value;
+  let previousState = session.playback?.getSnapshot();
   let previous = session.getSnapshot().project.audio;
-  const release = () => {
-    if (!player) return;
-    player.pause();
-    player.removeAttribute('src');
-    player.load();
-    player = undefined;
-  };
-  const play = (resource: string, explicit = false) => {
-    release();
-    player = new Audio(resource);
-    void player.play().catch(() => { if (explicit && active) report('The audio file could not be played.'); });
-  };
+  const { release, play } = createAudioOutput(() => { if (active) report('The audio file could not be played.'); });
   const commit = (audio: AudioSettings) => {
     const result = session.dispatch({ type: 'audio.update', audio });
     report(result.ok ? '' : result.message);
@@ -43,14 +32,14 @@ export function mountAudio(host: HTMLElement, session: StudioSession, report: (m
         report('Choose an MP3, WAV or Ogg sound under 2 MB.');
         return;
       }
-      const documentId = session.getSnapshot().project.id;
+      const documentVersion = session.documentVersion;
       const reader = new FileReader();
       reader.onload = () => {
-        if (!active || session.getSnapshot().project.id !== documentId) return;
+        if (!active || session.documentVersion !== documentVersion) return;
         const present = session.getSnapshot().project.audio ?? { sounds: {} };
         commit({ ...present, sounds: { ...present.sounds, [crypto.randomUUID()]: { name: file.name.slice(0, 128), url: String(reader.result) } } });
       };
-      reader.onerror = () => { if (active) report('The sound file could not be read.'); };
+      reader.onerror = () => { if (active && session.documentVersion === documentVersion) report('The sound file could not be read.'); };
       reader.readAsDataURL(file);
     };
     content.append(button('Upload sound', () => upload.click()), upload);
@@ -78,14 +67,10 @@ export function mountAudio(host: HTMLElement, session: StudioSession, report: (m
     if (!state) return;
     panel.hidden = state.mode !== 'Editing';
     const audio = session.getSnapshot().project.audio;
-    const score = state.hud?.value;
-    const changedScore = state.mode === 'Playing' && previousMode === 'Playing' && score !== previousScore;
-    const finished = state.mode === 'Finished' && previousMode !== 'Finished';
-    const cue = finished ? audio?.finish : changedScore ? audio?.score : undefined;
-    if (cue && audio?.sounds[cue]) play(audio.sounds[cue].url);
+    const cue = playbackCue(audio, state, previousState);
+    if (cue) play(cue);
     if (state.mode === 'Editing' || state.mode === 'Paused') release();
-    previousMode = state.mode;
-    previousScore = score;
+    previousState = state;
   });
   draw();
   return () => { active = false; one(); two?.(); release(); panel.remove(); };

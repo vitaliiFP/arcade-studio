@@ -1,8 +1,10 @@
 import {
-  assertProject, compose, getEntity, identity, type Action, type Actor,
+  assertProject, graphContextIssues, compose, getEntity, identity, type Action, type Actor,
   type GameDefinition, type Key, type Matrix, type Project, type Sprite, type TextComponent, type Variable, type Vector2,
 } from '@arcade/core';
 import { collisionCandidates, contact, matchSides } from '../collision/detection';
+import { readNodeValue, resolveNode } from '../logic/node-effects';
+import { resolveAction, type ActionEffect } from '../simulation/resolve-action';
 import { Interpreter, type LogicContext } from '../logic/interpreter';
 import { fixedStep } from '../simulation/step';
 import { advanceBody, type Input } from '../simulation/advance-body';
@@ -36,7 +38,8 @@ export class GameWorld {
     assertProject(project);
     this.definition = project.game;
     this.animation = project.animation?.clips.find(({ id }) => id === project.animation?.active);
-    if (project.logic) this.interpreter = new Interpreter(project.logic);
+    const contextIssue = graphContextIssues(project.logic)[0];
+    if (project.logic && !contextIssue) this.interpreter = new Interpreter(project.logic);
     this.hasPositionNodes = project.logic?.nodes.some(({ type }) => type === 'set-position') ?? false;
     this.seed = this.definition?.seed ?? 0;
     this.values = Object.assign(Object.create(null), this.definition?.variables);
@@ -53,6 +56,7 @@ export class GameWorld {
       if (entity.childrenIds.length) this.children.set(id, entity.childrenIds);
       for (const child of [...entity.childrenIds].reverse()) stack.push({ id: child, parent: matrix, parentId: id });
     }
+    if (contextIssue && !this.over) this.fail(contextIssue.message);
   }
 
   get finished() { return this.over; }
@@ -81,24 +85,21 @@ export class GameWorld {
     for (const body of this.bodies.values()) body.previous = { x: body.x, y: body.y };
 
     const context = (behaviors: Map<string, Actor>, a?: Body, b?: Body): LogicContext => ({
-      read: (node) => {
-        if (node.type === 'variable') return typeof this.values[node.variable] === 'boolean' ? this.values[node.variable] as boolean : undefined;
-        if (node.type === 'get-position') {
-          const actor = this.bodies.get(node.actor);
-          if (actor) return { x: actor.x, y: actor.y };
-        }
-      },
+      read: (node) => readNodeValue(node, this.values, this.bodies),
       execute: (node, data) => {
-        switch (node.type) {
-          case 'move': behaviors.set(node.actor, { ...behaviors.get(node.actor), movement: node.options }); break;
-          case 'shoot': behaviors.set(node.actor, { ...behaviors.get(node.actor), shooting: node.options }); break;
-          case 'timed-spawn': behaviors.set(node.actor, { ...behaviors.get(node.actor), spawn: node.options }); break;
-          case 'action': this.apply(node.action, a, b, removed, mutations); break;
-          case 'if': return data === true ? 'yes' : 'no';
-          case 'set-position': {
-            const actor = this.bodies.get(node.actor);
-            const position = typeof data === 'object' ? data : node.fallback;
-            if (actor && !removed.has(actor.id)) this.place(actor, position, a !== undefined);
+        const effect = resolveNode(node, data);
+        if (!effect) return 'next';
+        switch (effect.kind) {
+          case 'behavior':
+            behaviors.set(effect.id, { ...behaviors.get(effect.id), ...effect.behavior });
+            break;
+          case 'action':
+            this.apply(effect.action, a, b, removed, mutations);
+            break;
+          case 'branch': return effect.port;
+          case 'position': {
+            const actor = this.bodies.get(effect.id);
+            if (actor && !removed.has(actor.id)) this.place(actor, effect.position, a !== undefined);
             break;
           }
         }
@@ -203,27 +204,23 @@ export class GameWorld {
   }
 
   private apply(action: Action, a: Body | undefined, b: Body | undefined, removed: Set<string>, spawned: PendingSpawn[]) {
-    switch (action.type) {
-      case 'reflect': {
-        const target = action.target === 'a' ? a : b;
-        if (target && action.axis === 'x') target.vx *= -1;
-        if (target && action.axis === 'y') target.vy *= -1;
+    const effect = resolveAction(action, this.values, a && b ? { a, b } : undefined);
+    this.commitEffect(effect, removed, spawned);
+  }
+
+  private commitEffect(effect: ActionEffect, removed: Set<string>, spawned: PendingSpawn[]) {
+    switch (effect.kind) {
+      case 'velocity': {
+        const target = this.bodies.get(effect.id)!;
+        target.vx = effect.vx;
+        target.vy = effect.vy;
         break;
       }
-      case 'destroy': {
-        const target = action.target === 'a' ? a : b;
-        if (target) removed.add(target.id);
-        break;
-      }
-      case 'add': {
-        const next = Number(this.values[action.variable]) + action.value;
-        if (!Number.isFinite(next)) this.fail('Variable exceeded its numeric range.');
-        else this.values[action.variable] = next;
-        break;
-      }
-      case 'set': this.values[action.variable] = action.value; break;
-      case 'spawn': spawned.push(action); break;
+      case 'remove': removed.add(effect.id); break;
+      case 'variable': this.values[effect.id] = effect.value; break;
+      case 'spawn': spawned.push(effect.request); break;
       case 'finish': this.over = true; break;
+      case 'error': this.fail(effect.message); break;
     }
   }
 

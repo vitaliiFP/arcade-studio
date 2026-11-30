@@ -1,3 +1,4 @@
+import { notifyObservers } from '../store/notify-observers';
 import type { Project } from '@arcade/core';
 import type { EditorStore } from '../store/editor-store';
 
@@ -30,7 +31,11 @@ export class DocumentSession {
   private changing = false;
   private readonly unsubscribe: () => void;
 
-  constructor(private readonly store: EditorStore, private readonly storage: PersistencePort) {
+  constructor(
+    private readonly store: EditorStore,
+    private readonly storage: PersistencePort,
+    private readonly onObserverError?: (error: unknown) => void,
+  ) {
     this.current = store.getSnapshot().project;
     this.unsubscribe = store.subscribe(() => {
       const { project } = store.getSnapshot();
@@ -43,6 +48,7 @@ export class DocumentSession {
   }
 
   getSnapshot = () => this.status;
+  get version() { return this.generation; }
   get busy() { return this.changing || this.status.state === 'Loading'; }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -166,7 +172,7 @@ export class DocumentSession {
   }
 
   private emit() {
-    if (!this.disposed) for (const listener of [...this.listeners]) listener();
+    if (!this.disposed) notifyObservers(this.listeners, this.onObserverError);
   }
 
   private set(state: SaveState, message = '') {

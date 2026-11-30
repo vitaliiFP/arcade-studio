@@ -1,10 +1,11 @@
+import { mountEntityActions } from '../features/hierarchy/entity-actions';
 import { mountTextPanel } from '../features/text/text-panel';
 import { mountGamePanel } from '../features/gameplay/game-panel';
 import { mountAudio } from '../features/audio/audio-panel';
 import { exportStandalone } from '../standalone/export';
 import { mountTimeline } from '../features/timeline/timeline-panel';
 import { mountLogic } from '../features/logic/graph-panel';
-import { mountAssetsAndHierarchy } from '../features/assets/asset-panel';
+import { mountAssetPanel } from '../features/assets/asset-panel';
 import { createBreakoutProject, createDemoProject } from '@arcade/core';
 import type { CommandResult, StudioSession } from '@arcade/editor';
 import { deserializeProject, downloadFile, portableLimit, serializeProject } from '../persistence/portable';
@@ -53,16 +54,25 @@ export function mountTools(host: HTMLElement, viewport: HTMLElement, session: St
   file.hidden = true;
   host.append(file);
   const importProject = addButton('Import', () => file.click());
+  let openIntent = 0;
   file.onchange = async () => {
     const selected = file.files?.[0];
     file.value = '';
     if (!selected) return;
+    const intent = ++openIntent;
+    const revision = session.documentVersion;
+    const current = () => intent === openIntent && revision === session.documentVersion;
     try {
       if (selected.size > portableLimit) throw new Error('Project files are limited to 12 MB.');
       const incoming = await deserializeProject(await selected.text());
-      if (!await session.importProject(incoming)) throw new Error(session.documents?.getSnapshot().message || 'The project could not be opened.');
+      if (!current()) return;
+      const opened = await session.importProject(incoming);
+      if (intent !== openIntent) return;
+      if (!opened) throw new Error(session.documents?.getSnapshot().message || 'The project could not be opened.');
       report('');
-    } catch (error) { report(error instanceof Error ? error.message : 'The project could not be opened.'); }
+    } catch (error) {
+      if (current()) report(error instanceof Error ? error.message : 'The project could not be opened.');
+    }
   };
 
   const hud = document.createElement('div');
@@ -90,6 +100,7 @@ export function mountTools(host: HTMLElement, viewport: HTMLElement, session: St
     const example = examples.value;
     examples.value = '';
     if (!example) return;
+    ++openIntent;
     const incoming = example === 'breakout' ? createBreakoutProject() : createDemoProject();
     if (await session.importProject(incoming)) report('');
     else report(session.documents?.getSnapshot().message || 'The example could not be opened.');
@@ -112,7 +123,7 @@ export function mountTools(host: HTMLElement, viewport: HTMLElement, session: St
 
   const inspector = viewport.closest('.workspace')?.querySelector<HTMLElement>('.inspector-tools');
   const extras = inspector ? [
-    mountGamePanel(inspector, session, report), mountAssetsAndHierarchy(inspector, session, report),
+    mountGamePanel(inspector, session, report), mountEntityActions(inspector, session, report), mountAssetPanel(inspector, session, report),
     mountLogic(inspector, session, report), mountTimeline(inspector, session, report),
     mountAudio(inspector, session, report), mountTextPanel(inspector, session, report),
   ] : [];
@@ -150,6 +161,7 @@ export function mountTools(host: HTMLElement, viewport: HTMLElement, session: St
   const unsubscribers = [session.subscribe(update), session.documents?.subscribe(update), session.playback?.subscribe(update)];
   update();
   return () => {
+    ++openIntent;
     for (const unsubscribe of unsubscribers) unsubscribe?.();
     for (const remove of extras) remove();
     toolbar.remove();

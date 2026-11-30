@@ -1,3 +1,4 @@
+import { newGraphContextIssue } from '../logic/execution-context';
 import { DomainError } from '../project/error';
 import type { Project } from '../project/model';
 import { assertProject } from '../project/validate';
@@ -28,6 +29,12 @@ export function applyCommand(project: Project, command: EditCommand): Project {
     case 'game.update': next = { ...project, game: structuredClone(command.game) }; break;
     default: next = editEntities(project, command);
   }
-  if (next !== project) assertProject(next);
+  if (next !== project) {
+    assertProject(next);
+    if (command.type === 'graph.update') {
+      const issue = newGraphContextIssue(project.logic, next.logic);
+      if (issue) throw new DomainError('invalid-graph-context', issue.message);
+    }
+  }
   return next;
 }

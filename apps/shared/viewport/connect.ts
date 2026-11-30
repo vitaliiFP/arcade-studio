@@ -1,21 +1,8 @@
-import { gameKeys, type Key } from '@arcade/core';
+import { connectPlaybackInput } from '../playback/input';
 import type { StudioSession } from '@arcade/editor';
 
 export function connectViewport(host: HTMLElement, session: StudioSession, showError: (message: string) => void) {
-  const playback = session.playback;
-  const onKey = (event: KeyboardEvent) => {
-    if (playback?.mode !== 'Playing' || !(event.target instanceof HTMLCanvasElement)) return;
-    if (!gameKeys.includes(event.code as Key)) return;
-    event.preventDefault();
-    playback.key(event.code as Key, event.type === 'keydown');
-  };
-  const clear = () => playback?.clear();
-  const onVisibility = () => { if (document.hidden) playback?.pause(); };
-  host.addEventListener('keydown', onKey);
-  host.addEventListener('keyup', onKey);
-  host.addEventListener('focusout', clear);
-  window.addEventListener('blur', clear);
-  document.addEventListener('visibilitychange', onVisibility);
+  const disconnectInput = session.playback && connectPlaybackInput(host, session.playback);
   let cancelled = false;
   let disconnect: (() => void) | undefined;
   void import('@arcade/renderer-pixi').then(async ({ mountPixi }) => {
@@ -36,10 +23,6 @@ export function connectViewport(host: HTMLElement, session: StudioSession, showE
   return () => {
     cancelled = true;
     disconnect?.();
-    host.removeEventListener('keydown', onKey);
-    host.removeEventListener('keyup', onKey);
-    host.removeEventListener('focusout', clear);
-    window.removeEventListener('blur', clear);
-    document.removeEventListener('visibilitychange', onVisibility);
+    disconnectInput?.();
   };
 }

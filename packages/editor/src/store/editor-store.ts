@@ -1,4 +1,6 @@
-import { applyCommand, assertProject, DomainError, freezeDocument, getEntity, type EditCommand, type Project } from '@arcade/core';
+import { freezeDocument } from './freeze-snapshot';
+import { notifyObservers } from './notify-observers';
+import { applyCommand, assertProject, DomainError, getEntity, type EditCommand, type Project } from '@arcade/core';
 
 export type CommandResult = { ok: true } | { ok: false; code: string; message: string };
 
@@ -92,11 +94,6 @@ export class EditorStore {
       canUndo: this.past.length > 0,
       canRedo: this.future.length > 0,
     });
-    for (const listener of [...this.listeners]) {
-      try { listener(); }
-      catch (error) {
-        try { this.onObserverError(error); } catch { /* An error observer cannot fail a committed command. */ }
-      }
-    }
+    notifyObservers(this.listeners, this.onObserverError);
   }
 }
