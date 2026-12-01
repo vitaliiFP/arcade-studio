@@ -10,6 +10,7 @@ export function sceneRows(snapshot: EditorSnapshot): { entity: Entity; depth: nu
     const entity = getEntity(scene, id);
     if (!entity) continue;
     rows.push({ entity, depth });
+    if (snapshot.entityView.collapsed.includes(id)) continue;
     for (const childId of [...entity.childrenIds].reverse()) pending.push({ id: childId, depth: depth + 1 });
   }
   return rows;

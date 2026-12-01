@@ -22,9 +22,9 @@ Open [React at localhost:5173](http://localhost:5173) or run `pnpm dev:vue` for 
 
 ## Edit and play
 
-- Use the hierarchy and Inspector to select or edit entities. Use **Canvas tool** to choose Move, Rotate or Scale, hold Alt to pan, and scroll to zoom. Escape cancels a drag. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z work outside input fields.
+- Use the hierarchy and Inspector to select or edit entities. Use **Canvas tool** to choose Move, Rotate or Scale, hold Alt to pan, and scroll to zoom. Expand or collapse branches in the hierarchy. Entity actions can hide or lock an object in the editor independently of its gameplay state. The Inspector edits sprite size, opacity and tint. Escape cancels a drag. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z work outside input fields.
 - Select **Play** and use arrow keys to move. Space fires in Space Shooter. **Pause**, **Restart** and **Stop** control the isolated runtime. Open either example through **Open example**.
-- **Game configuration** has forms for actors, colliders, prefabs, variables and ordered collision rules. **Visual logic** displays nodes, typed connections and node property forms. Choose **Create graph from gameplay** to convert a game to an editable graph.
+- **Game configuration** has forms for actors, colliders, prefabs, variables and ordered collision rules. Copy a scene branch into a prefab to spawn its components and local hierarchy together. **Visual logic** displays nodes, typed connections and node property forms. Choose **Create graph from gameplay** to convert a game to an editable graph.
 - **Scene text** adds a label to an entity or creates a text object. Select a game variable and write `{value}` in the label to show its live value.
 - **Timeline** creates keyframes and clips without editing the base pose during scrubbing. **Asset manager** and **Audio** import local media, preview it and assign it to the project.
 - Changes autosave to IndexedDB. **Export** downloads a portable project for either editor. **Export game HTML** downloads a standalone player.
@@ -39,6 +39,7 @@ pnpm build
 pnpm exec playwright install chromium
 pnpm test:e2e
 pnpm benchmark
+pnpm benchmark:render
 ```
 
-The [architecture](docs/architecture.md), [format and compatibility](docs/format.md) and [ADR](docs/adr/001-r0-editor.md) describe the shared boundaries and decisions. The scene is limited to one authored entry scene. The controls target desktop keyboard and pointer input. Editor data is browser-local, so the portable file is the backup. Installations use pinned dependency versions in the lockfile. See [third-party software and asset provenance](docs/third-party.md).
+The [architecture](docs/architecture.md), [format and compatibility](docs/format.md) and [ADRs](docs/adr) describe the shared boundaries and decisions. The scene is limited to one authored entry scene. The controls target desktop keyboard and pointer input. Editor data is browser-local, so the portable file is the backup. Installations use pinned dependency versions in the lockfile. See [third-party software and asset provenance](docs/third-party.md).

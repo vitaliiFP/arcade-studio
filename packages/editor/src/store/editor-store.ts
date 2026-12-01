@@ -1,3 +1,4 @@
+import { emptyEntityView, reconcileEntityView, toggleEntityView, type EntityViewFlag, type EntityViewState } from './entity-view-state';
 import { freezeDocument } from './freeze-snapshot';
 import { notifyObservers } from './notify-observers';
 import { applyCommand, assertProject, DomainError, getEntity, type EditCommand, type Project } from '@arcade/core';
@@ -6,6 +7,7 @@ export type CommandResult = { ok: true } | { ok: false; code: string; message: s
 
 export interface EditorSnapshot {
   readonly project: Project;
+  readonly entityView: EntityViewState;
   readonly selectedEntityIds: readonly string[];
   readonly revision: number;
   readonly canUndo: boolean;
@@ -27,7 +29,7 @@ export class EditorStore {
   ) {
     assertProject(project);
     this.snapshot = freezeDocument({
-      project: structuredClone(project), selectedEntityIds: [], revision: 0, canUndo: false, canRedo: false,
+      project: structuredClone(project), entityView: emptyEntityView, selectedEntityIds: [], revision: 0, canUndo: false, canRedo: false,
     });
   }
 
@@ -43,6 +45,11 @@ export class EditorStore {
     if (entityId !== this.snapshot.selectedEntityIds[0]) {
       this.publish(this.snapshot.project, entityId ? [entityId] : []);
     }
+  }
+
+  toggleView(id: string, flag: EntityViewFlag) {
+    if (!getEntity(this.snapshot.project.scenes[0], id)) return;
+    this.publish(this.snapshot.project, this.snapshot.selectedEntityIds, toggleEntityView(this.snapshot.entityView, flag, id));
   }
 
   dispatch(command: EditCommand): CommandResult {
@@ -83,12 +90,13 @@ export class EditorStore {
     assertProject(project);
     this.past.length = 0;
     this.future.length = 0;
-    this.publish(freezeDocument(structuredClone(project)), []);
+    this.publish(freezeDocument(structuredClone(project)), [], emptyEntityView);
   }
 
-  private publish(project: Project, selection: readonly string[]) {
+  private publish(project: Project, selection: readonly string[], view = this.snapshot.entityView) {
     this.snapshot = freezeDocument({
       project,
+      entityView: project === this.snapshot.project ? view : reconcileEntityView(view, project.scenes[0]),
       selectedEntityIds: selection.filter((id) => getEntity(project.scenes[0], id)),
       revision: this.snapshot.revision + Number(project !== this.snapshot.project),
       canUndo: this.past.length > 0,

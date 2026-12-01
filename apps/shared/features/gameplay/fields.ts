@@ -1,3 +1,4 @@
+import { allGameActors } from '@arcade/core';
 import { gameKeys, type Action, type Actor, type Collider, type GameDefinition, type Key, type Variable, type Vector2 } from '@arcade/core';
 import { element, label, numberInput, select } from '../../ui/widgets';
 
@@ -69,7 +70,7 @@ export function spawnDefault(prefab: string): NonNullable<Actor['spawn']> {
   return { prefab, interval: 1, min: zero, max: { x: 100, y: 0 }, velocity: { x: 0, y: 100 } };
 }
 export function layersOf(game: GameDefinition) {
-  const colliders = [...Object.values(game.actors), ...Object.values(game.prefabs).map(({ actor }) => actor)];
+  const colliders = allGameActors(game);
   return [...new Set(colliders.flatMap(({ collider }) => collider ? [collider.layer] : []))].sort();
 }
 export function ruleLayers(form: Fields, initial: readonly [string, string], layers: readonly string[]): Reader<readonly [string, string]> {
@@ -121,6 +122,7 @@ function optional<T>(form: Fields, title: string, enabled: boolean, build: (fiel
 }
 
 export function actorFields(form: Fields, initial: Actor, prefabs: readonly string[]): Reader<Actor> {
+  const bodyType = form.choice('Body type', [['dynamic', 'Dynamic'], ['kinematic', 'Kinematic'], ['static', 'Static']], initial.bodyType ?? 'dynamic').read;
   const collider = optional(form, 'Collider', initial.collider !== undefined, (fields) => {
     const current = initial.collider ?? { shape: 'box', size: { x: 32, y: 32 }, layer: 'actor', mask: [] };
     const shape = fields.choice<Collider['shape']>('Shape', [['box', 'Box'], ['circle', 'Circle']], current.shape).read;
@@ -135,7 +137,7 @@ export function actorFields(form: Fields, initial: Actor, prefabs: readonly stri
   const movement = optional(form, 'Movement', initial.movement !== undefined, (fields) => movementFields(fields, initial.movement ?? movementDefault));
   const shooting = optional(form, 'Shooting', initial.shooting !== undefined, (fields) => shootingFields(fields, initial.shooting ?? shootingDefault(prefabs[0] ?? ''), prefabs));
   const spawn = optional(form, 'Timed spawn', initial.spawn !== undefined, (fields) => spawnFields(fields, initial.spawn ?? spawnDefault(prefabs[0] ?? ''), prefabs));
-  return () => ({ collider: collider(), velocity: velocity(), gravity: gravity(), movement: movement(), shooting: shooting(), spawn: spawn() });
+  return () => ({ bodyType: initial.bodyType === undefined && bodyType() === 'dynamic' ? undefined : bodyType(), collider: collider(), velocity: velocity(), gravity: gravity(), movement: movement(), shooting: shooting(), spawn: spawn() });
 }
 
 const actions: readonly Option<Action['type']>[] = [

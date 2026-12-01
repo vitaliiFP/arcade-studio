@@ -1,3 +1,4 @@
+import { allGameActors } from '../game/prefab';
 import { gameKeys, type Action, type Actor, type Key } from '../game/rules';
 import { DomainError } from '../project/error';
 import type { Project } from '../project/model';
@@ -58,7 +59,7 @@ export function assertGraph(project: Project) {
   if (!project.game) fail('Set up a game definition before adding a logic graph.');
   const game = project.game!;
   const nodes = new Map<string, LogicNode>();
-  const layers = new Set([...Object.values(game.actors), ...Object.values(game.prefabs).map(({ actor }) => actor)].map(({ collider }) => collider?.layer));
+  const layers = new Set(allGameActors(game).map(({ collider }) => collider?.layer));
   const validId = (id: string) => /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/.test(id);
   const finite = (value: number, min: number, max: number) => Number.isFinite(value) && min <= value && value <= max;
   const vector = (value: Vector2, min = -8192, max = 8192) => finite(value.x, min, max) && finite(value.y, min, max);

@@ -15,3 +15,8 @@ export const palettes = {
   drone: { a: 0xf7988d, b: 0x662f4f, c: 0xffded3 },
   beacon: { a: 0xf9c470, b: 0x8b5c31, c: 0xffeed0 },
 };
+
+export function tintColor(color: number, tint: number) {
+  const channel = (shift: number) => Math.round(((color >> shift) & 255) * ((tint >> shift) & 255) / 255);
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+}

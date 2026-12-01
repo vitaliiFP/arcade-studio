@@ -49,9 +49,16 @@ function Studio({ session }: { session: StudioSession }) {
         <div className="panel-heading"><h2>Hierarchy</h2><button className="add-button" onClick={() => report(session.add())}><span aria-hidden="true">＋</span> Add entity</button></div>
         <div className="scene-title"><span aria-hidden="true">▾</span> <span aria-hidden="true">▦</span> {scene.name}</div>
         <ul className="entity-list">
-          {rows.map(({ entity, depth }) => <li key={entity.id}>
-            <button className="entity-row" style={{ paddingInlineStart: 14 + depth * 18 }} aria-pressed={selected?.id === entity.id} onClick={() => session.select(entity.id)}>
+          {rows.map(({ entity, depth }) => <li key={entity.id} className="entity-entry" style={{ paddingInlineStart: depth * 16 }}>
+            {entity.childrenIds.length > 0 && <button className="branch-toggle" aria-label={`Toggle ${entity.name} branch`}
+              aria-expanded={!snapshot.entityView.collapsed.includes(entity.id)}
+              onClick={() => report(session.toggleEntityView(entity.id, 'collapsed'))}>
+              <span aria-hidden="true">{snapshot.entityView.collapsed.includes(entity.id) ? '▸' : '▾'}</span>
+            </button>}
+            <button className="entity-row" data-hidden-in-editor={snapshot.entityView.hidden.includes(entity.id)} aria-pressed={selected?.id === entity.id} onClick={() => session.select(entity.id)}>
               <span className={`entity-icon ${entity.components[1]?.assetId ?? ''}`} aria-hidden="true">◇</span>{entity.name}
+              {snapshot.entityView.hidden.includes(entity.id) && <span className="entity-state" aria-hidden="true">Hidden</span>}
+              {snapshot.entityView.locked.includes(entity.id) && <span className="entity-state" aria-hidden="true">Locked</span>}
             </button>
           </li>)}
         </ul>
@@ -74,7 +81,7 @@ function Studio({ session }: { session: StudioSession }) {
         <div className="panel-heading"><h2>Inspector</h2></div>
         {selected ? <>
           <div className="selection"><span className={`entity-icon ${selected.components[1]?.assetId ?? ''}`} aria-hidden="true">◇</span><strong>{selected.name}</strong></div>
-          <div className="inspector-fields" key={selected.id}>
+          <fieldset className="inspector-fields" key={selected.id} disabled={session.isLocked(selected.id)}>
             <label className="field full"><span>Name</span><input key={selected.name} defaultValue={selected.name} onKeyDown={(event) => editKey(event.key, event.currentTarget)} onBlur={(event) => report(commitName(session, selected, event.currentTarget))} /></label>
             <h3>Transform</h3>
             <div className="field-grid">
@@ -84,7 +91,7 @@ function Studio({ session }: { session: StudioSession }) {
               </label>)}
             </div>
             {selected.components[1] && <><h3>Sprite</h3><div className="sprite-value"><span>Asset</span><strong>{selected.components[1].assetId}</strong></div></>}
-          </div>
+          </fieldset>
         </> : <p className="empty">Select an entity to inspect its properties.</p>}
         <div className="inspector-tools" />
       </aside>

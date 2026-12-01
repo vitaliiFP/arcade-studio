@@ -17,7 +17,9 @@ export type EntityCommand =
   | { type: 'entity.reorder'; sceneId: string; entityId: string; offset: -1 | 1 }
   | { type: 'entity.reparent'; sceneId: string; entityId: string; parentId: string | null }
   | { type: 'entity.text'; sceneId: string; entityId: string; text?: TextComponent }
-  | { type: 'entity.sprite'; sceneId: string; entityId: string; assetId: AssetId };
+  | { type: 'entity.sprite'; sceneId: string; entityId: string; assetId: AssetId }
+  | { type: 'entity.sprite-style'; sceneId: string; entityId: string; size: Vector2; opacity: number; tint?: string }
+  | { type: 'entity.enabled'; sceneId: string; entityId: string; enabled: boolean };
 
 export type AssetCommand =
   | { type: 'asset.add'; id: string; image: ImageAsset }

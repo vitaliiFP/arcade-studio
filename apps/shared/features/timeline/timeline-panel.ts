@@ -14,7 +14,8 @@ export function mountTimeline(host: HTMLElement, session: StudioSession, report:
   let selectedKey: number | undefined;
   let lastAnimation: Animation | undefined;
   let lastEntity: string | undefined;
-  let lastDocument: string | undefined;
+  let selectedClip: string | undefined;
+  let lastDocument: number | undefined;
   const stop = () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     frame = undefined;
@@ -27,14 +28,15 @@ export function mountTimeline(host: HTMLElement, session: StudioSession, report:
   const draw = () => {
     const { project, selectedEntityIds } = session.getSnapshot();
     const animation = project.animation ?? { clips: [] };
-    let clip = animation.clips.find(({ id }) => id === animation.active);
+    let clip = animation.clips.find(({ id }) => id === selectedClip) ?? animation.clips.find(({ id }) => id === animation.active);
     const entityId = selectedEntityIds[0];
     lastAnimation = project.animation;
     lastEntity = entityId;
-    lastDocument = project.id;
+    lastDocument = session.documentVersion;
     content.replaceChildren();
     const newClip = button('Add clip', () => {
       const id = crypto.randomUUID();
+      selectedClip = id;
       selectedKey = undefined;
       time = 0;
       commit({ clips: [...animation.clips, { id, name: `Clip ${animation.clips.length + 1}`, duration: 2, loop: true, tracks: [] }], active: id });
@@ -49,7 +51,8 @@ export function mountTimeline(host: HTMLElement, session: StudioSession, report:
       stop();
       time = 0;
       selectedKey = undefined;
-      commit({ ...animation, active: picker.value });
+      selectedClip = picker.value;
+      draw();
     };
     const name = element('input');
     name.value = current.name;
@@ -93,7 +96,12 @@ export function mountTimeline(host: HTMLElement, session: StudioSession, report:
       frame = requestAnimationFrame(update);
     });
     content.append(label('Scrub time', slider), timeLabel, preview, button('Clear preview', stop),
-      button('Remove clip', () => { stop(); commit({ clips: animation.clips.filter(({ id }) => id !== current.id), active: undefined }); }));
+      button('Remove clip', () => {
+        stop();
+        selectedClip = undefined;
+        commit({ clips: animation.clips.filter(({ id }) => id !== current.id),
+          active: animation.active === current.id ? undefined : animation.active });
+      }));
 
     const entity = entityId && getEntity(project.scenes[0], entityId);
     if (!entity) { content.append(element('p', 'Select an entity to keyframe its properties.', 'tool-note')); return; }
@@ -135,8 +143,14 @@ export function mountTimeline(host: HTMLElement, session: StudioSession, report:
     const editing = session.playback?.editing !== false;
     panel.hidden = !editing;
     if (!editing && frame !== undefined) stop();
-    if (project.id !== lastDocument || project.animation !== lastAnimation || selectedEntityIds[0] !== lastEntity) {
+    const changedDocument = session.documentVersion !== lastDocument;
+    if (changedDocument || project.animation !== lastAnimation || selectedEntityIds[0] !== lastEntity) {
       stop();
+      if (changedDocument) {
+        selectedClip = undefined;
+        selectedKey = undefined;
+        time = 0;
+      }
       draw();
     }
   };

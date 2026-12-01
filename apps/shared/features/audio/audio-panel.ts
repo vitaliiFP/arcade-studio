@@ -17,6 +17,7 @@ export function mountAudio(host: HTMLElement, session: StudioSession, report: (m
     const result = session.dispatch({ type: 'audio.update', audio });
     report(result.ok ? '' : result.message);
   };
+  let query = '';
   const draw = () => {
     const audio = session.getSnapshot().project.audio ?? { sounds: {} };
     content.replaceChildren();
@@ -49,14 +50,27 @@ export function mountAudio(host: HTMLElement, session: StudioSession, report: (m
       list.onchange = () => commit({ ...audio, [cue]: list.value || undefined });
       content.append(label(cue === 'score' ? 'Score sound' : 'Game-over sound', list));
     }
-    for (const [id, { name, url }] of Object.entries(audio.sounds)) {
-      const row = element('div', name, 'asset-result');
-      row.append(button('Preview sound', () => play(url, true)), button('Remove sound', () => {
-        const sounds = Object.fromEntries(Object.entries(audio.sounds).filter(([other]) => other !== id));
-        commit({ sounds, score: audio.score === id ? undefined : audio.score, finish: audio.finish === id ? undefined : audio.finish });
-      }));
-      content.append(row);
-    }
+    const search = element('input');
+    search.type = 'search';
+    search.value = query;
+    const results = element('div');
+    content.append(label('Find a sound', search), results);
+    const drawResults = () => {
+      results.replaceChildren();
+      const term = query.trim().toLowerCase();
+      for (const [id, { name, url }] of Object.entries(audio.sounds)) {
+        if (!name.toLowerCase().includes(term)) continue;
+        const row = element('div', name, 'asset-result');
+        const uses = Number(audio.score === id) + Number(audio.finish === id);
+        row.append(element('small', `${uses} ${uses === 1 ? 'use' : 'uses'}`), button('Preview sound', () => play(url, true)), button('Remove sound', () => {
+          const sounds = Object.fromEntries(Object.entries(audio.sounds).filter(([other]) => other !== id));
+          commit({ sounds, score: audio.score === id ? undefined : audio.score, finish: audio.finish === id ? undefined : audio.finish });
+        }));
+        results.append(row);
+      }
+    };
+    search.oninput = () => { query = search.value; drawResults(); };
+    drawResults();
   };
   const one = session.subscribe(() => {
     const audio = session.getSnapshot().project.audio;

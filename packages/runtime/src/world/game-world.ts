@@ -9,6 +9,7 @@ import { Interpreter, type LogicContext } from '../logic/interpreter';
 import { fixedStep } from '../simulation/step';
 import { advanceBody, type Input } from '../simulation/advance-body';
 import type { Body, PendingSpawn } from './body';
+import { instantiatePrefab } from './prefab';
 import { descendantsOf, inheritedDisplacement } from './hierarchy';
 import { projectWorld, type WorldObject } from './view';
 
@@ -184,8 +185,11 @@ export class GameWorld {
     }
 
     for (const id of removed) {
+      const parentId = this.bodies.get(id)?.parentId;
       this.bodies.delete(id);
       this.latchedBehaviors.delete(id);
+      if (parentId) this.children.set(parentId, (this.children.get(parentId) ?? []).filter((child) => child !== id));
+      this.children.delete(id);
     }
     const retained = new Set([...nextOverlaps].filter((key) => {
       const [a, b] = JSON.parse(key) as [string, string];
@@ -193,13 +197,20 @@ export class GameWorld {
     }));
     this.exits = [...new Set([...this.overlaps, ...nextOverlaps])].filter((pair) => !retained.has(pair));
     this.overlaps = retained;
-    if (mutations.length + this.bodies.size > maximumBodies) {
-      this.fail('Runtime entity budget exceeded.');
-      return;
-    }
+    const spawns: ReturnType<typeof instantiatePrefab> = [];
     for (const { prefab, position, velocity } of mutations) {
       const asset = this.definition?.prefabs[prefab];
-      if (asset) this.add(`~${++this.nextId}`, [1, 0, 0, 1, position.x, position.y], asset.actor, asset.sprite, velocity, true);
+      if (!asset) continue;
+      const parts = instantiatePrefab(asset, `~${++this.nextId}`, position, velocity);
+      if (spawns.length + parts.length + this.bodies.size > maximumBodies) {
+        this.fail('Runtime entity budget exceeded.');
+        return;
+      }
+      spawns.push(...parts);
+    }
+    for (const { id, matrix, actor, sprite, velocity, text, parentId } of spawns) {
+      this.add(id, matrix, actor, sprite, velocity, true, text, parentId);
+      if (parentId) this.children.set(parentId, [...(this.children.get(parentId) ?? []), id]);
     }
   }
 

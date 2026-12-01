@@ -1,0 +1,38 @@
+{
+  "kind": "arcade-studio-project",
+  "schemaVersion": 1,
+  "project": {
+    "id": "legacy",
+    "name": "Legacy demo",
+    "entrySceneId": "scene",
+    "scenes": [{
+      "id": "scene",
+      "name": "Scene",
+      "entities": {
+        "player": {
+          "id": "player",
+          "name": "Ship",
+          "enabled": true,
+          "childrenIds": [],
+          "components": [
+            { "type": "transform", "position": { "x": 120, "y": 60 }, "rotation": 0, "scale": { "x": 1, "y": 1 } },
+            { "type": "sprite", "assetId": "ship", "opacity": 1, "size": { "x": 30, "y": 40 } }
+          ]
+        }
+      },
+      "rootEntityIds": ["player"]
+    }],
+    "assets": ["ship", "beacon"],
+    "settings": { "width": 240, "height": 160 },
+    "game": {
+      "seed": 11,
+      "variables": { "score": 0 },
+      "hud": "score",
+      "actors": {},
+      "prefabs": {
+        "bolt": { "actor": {}, "sprite": { "type": "sprite", "assetId": "beacon", "opacity": 1, "size": { "x": 8, "y": 8 } } }
+      },
+      "collisions": []
+    }
+  }
+}

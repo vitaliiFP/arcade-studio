@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "build": "pnpm --filter \"./apps/*\" -r build",
-    "benchmark": "node scripts/benchmark.mjs"
+    "benchmark": "node scripts/benchmark.mjs",
+    "benchmark:render": "node scripts/profile-rendering.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

@@ -1,5 +1,7 @@
 import { DomainError } from '../project/error';
 import type { Project } from '../project/model';
+import { allGameActors, type PrefabParts } from './prefab';
+import { assertSceneEntities } from '../scene/validate';
 import { getEntity, type Sprite } from '../scene/model';
 import type { Vector2 } from '../scene/transform';
 
@@ -12,7 +14,10 @@ export interface Collider {
   readonly mask: readonly string[];
   readonly offset?: Vector2;
 }
+export const bodyTypes = ['dynamic', 'kinematic', 'static'] as const;
+
 export interface Actor {
+  readonly bodyType?: (typeof bodyTypes)[number];
   readonly collider?: Collider;
   readonly velocity?: Vector2;
   readonly gravity?: number;
@@ -23,6 +28,7 @@ export interface Actor {
 export interface Prefab {
   readonly sprite: Sprite;
   readonly actor: Actor;
+  readonly parts?: PrefabParts;
 }
 export type Action =
   | { readonly type: 'reflect'; readonly target: 'a' | 'b'; readonly axis: 'x' | 'y' }
@@ -57,12 +63,10 @@ export function assertGame(project: Project) {
   require(Object.keys(game.prefabs).length <= 64 && Object.keys(game.variables).length <= 64 && game.collisions.length <= 128, 'Game configuration exceeds its limits.');
 
   const layers = new Set<string>();
-  const actors = [...Object.entries(game.actors).map(([id, actor]) => {
-    require(getEntity(project.scenes[0], id), `Missing actor entity ${id}.`);
-    return actor;
-  }), ...Object.values(game.prefabs).map(({ actor }) => actor)];
-  for (const actor of actors) {
-    const { movement, shooting, spawn, collider, velocity, gravity } = actor;
+  for (const id of Object.keys(game.actors)) require(getEntity(project.scenes[0], id), `Missing actor entity ${id}.`);
+  for (const actor of allGameActors(game)) {
+    const { bodyType, movement, shooting, spawn, collider, velocity, gravity } = actor;
+    if (bodyType !== undefined) require(bodyTypes.includes(bodyType), 'Invalid body type.');
     if (velocity) require(vector(velocity, -1200, 1200), 'Invalid actor velocity.');
     if (gravity !== undefined) require(finite(gravity, -1200, 1200), 'Invalid gravity.');
     if (movement) require(movement.keys.length === 4 && movement.keys.every((key) => gameKeys.includes(key)) &&
@@ -80,9 +84,15 @@ export function assertGame(project: Project) {
       layers.add(collider.layer);
     }
   }
-  for (const [id, { sprite }] of Object.entries(game.prefabs)) {
+  for (const [id, { sprite, parts }] of Object.entries(game.prefabs)) {
     require(identifier(id) && sprite.type === 'sprite' && project.assets.includes(sprite.assetId) &&
-      vector(sprite.size, 1, 4096) && finite(sprite.opacity, 0, 1), 'Invalid prefab sprite.');
+      vector(sprite.size, 1, 4096) && finite(sprite.opacity, 0, 1) &&
+      (sprite.tint === undefined || /^#[0-9a-f]{6}$/i.test(sprite.tint)), 'Invalid prefab sprite.');
+    if (parts) {
+      require(Object.keys(parts.entities).length <= 32, 'A prefab can have up to 32 parts.');
+      assertSceneEntities(parts, new Set(project.assets), game.variables);
+      for (const id of Object.keys(parts.actors)) require(getEntity(parts, id), `Missing prefab actor part ${id}.`);
+    }
   }
   for (const [id, value] of Object.entries(game.variables)) {
     require(identifier(id) && (typeof value === 'boolean' || Number.isFinite(value)), 'Invalid game variable.');

@@ -1,9 +1,11 @@
+import { tintedImages } from './tinted-images';
 import type { Project } from '@arcade/core';
 import type { GameWorld } from '@arcade/runtime';
-import { art, palettes } from '@arcade/renderer-pixi/art';
+import { art, palettes, tintColor } from '@arcade/renderer-pixi/art';
 
 export function createCanvasRenderer(canvas: HTMLCanvasElement, project: Project) {
   const context = canvas.getContext('2d')!;
+  const tinted = tintedImages();
   const images = new Map<string, HTMLImageElement>();
   for (const [id, resource] of Object.entries(project.images ?? {})) {
     const image = new Image();
@@ -23,21 +25,22 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, project: Project
     }
     for (const object of frame.objects) {
       context.setTransform(...object.matrix);
-      const { size, opacity, assetId } = object.sprite;
+      const { size, opacity, assetId, tint } = object.sprite;
       context.globalAlpha = opacity;
       const image = images.get(assetId);
       if (image?.complete && image.naturalWidth) {
-        context.drawImage(image, -size.x / 2, -size.y / 2, size.x, size.y);
+        context.drawImage(tinted(assetId, image, tint), -size.x / 2, -size.y / 2, size.x, size.y);
       } else {
         const builtIn = Object.hasOwn(art, assetId) ? assetId as keyof typeof art : 'beacon';
         const rows = art[builtIn];
+        const multiplier = tint ? Number.parseInt(tint.slice(1), 16) : 0xffffff;
         const colors: Readonly<Record<string, number>> = palettes[builtIn];
         const pixelWidth = size.x / rows[0]!.length;
         const pixelHeight = size.y / rows.length;
         rows.forEach((row, y) => [...row].forEach((pixel, x) => {
           const color = colors[pixel];
           if (color === undefined) return;
-          context.fillStyle = '#' + color.toString(16).padStart(6, '0');
+          context.fillStyle = '#' + tintColor(color, multiplier).toString(16).padStart(6, '0');
           context.fillRect(x * pixelWidth - size.x / 2, y * pixelHeight - size.y / 2, pixelWidth + .02, pixelHeight + .02);
         }));
       }

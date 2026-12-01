@@ -1,3 +1,5 @@
+import { builtinThumbnail } from './builtin-thumbnail';
+import { countSpriteUses } from '@arcade/core';
 import { imageMimeTypes, readImageFile } from './read-image-file';
 import type { CommandResult, StudioSession } from '@arcade/editor';
 import { button, collapsible, element, label } from '../../ui/widgets';
@@ -49,10 +51,12 @@ export function mountAssetPanel(host: HTMLElement, session: StudioSession, repor
         preview.alt = '';
         preview.loading = 'lazy';
         row.append(preview);
+      } else {
+        const preview = builtinThumbnail(id);
+        if (preview) row.append(preview);
       }
-      const usages = Object.values(scene.entities).filter(({ components }) => components[1]?.assetId === id).length +
-        Object.values(project.game?.prefabs ?? {}).filter(({ sprite }) => sprite.assetId === id).length;
-      row.append(element('strong', name), element('small', `${usages} uses`), button('Add to scene', () => displayResult(session.add(id))));
+      const usages = countSpriteUses(project, id);
+      row.append(element('strong', name), element('small', `${usages} ${usages === 1 ? 'use' : 'uses'}`), button('Add to scene', () => displayResult(session.add(id))));
       if (selected) row.append(button('Apply sprite', () => displayResult(session.dispatch({
         type: 'entity.sprite', sceneId: scene.id, entityId: selected, assetId: id,
       }))));

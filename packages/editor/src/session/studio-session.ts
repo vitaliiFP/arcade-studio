@@ -1,3 +1,4 @@
+import { branchHasLock, isEntityLocked, type EntityViewFlag } from '../store/entity-view-state';
 import { assertProject, defaultText, getEntity, identity, makeEntity, type AssetId, type Clip, type EditCommand, type Project, type Transform, type Vector2 } from '@arcade/core';
 import type { ClockPort, GameWorld } from '@arcade/runtime';
 import { DocumentSession, type PersistencePort } from '../documents/document-session';
@@ -140,6 +141,15 @@ export class StudioSession {
 
   select(id: string | null) { if (!this.disposed && this.playback?.editing !== false) this.store.select(id); }
 
+  toggleEntityView(id: string, flag: EntityViewFlag) {
+    return this.run(() => { this.store.toggleView(id, flag); return success; });
+  }
+
+  isLocked(id: string) {
+    const { project, entityView } = this.getSnapshot();
+    return isEntityLocked(project.scenes[0], entityView.locked, id);
+  }
+
   scrub(clip: Clip | undefined, time = 0) {
     if (this.disposed || this.playback?.editing === false) return;
     this.animationPreview = clip ? { clip, time } : undefined;
@@ -160,7 +170,23 @@ export class StudioSession {
       return this.documents?.replace({ ...project, id: this.newId() }) ?? Promise.resolve(false);
     } catch { return Promise.resolve(false); }
   }
-  dispatch(command: EditCommand) { return this.run(() => this.store.dispatch(command)); }
+  dispatch(command: EditCommand) {
+    return this.run(() => this.touchesLock(command)
+      ? { ok: false, code: 'locked-entity', message: 'Unlock the entity in the hierarchy before editing it.' }
+      : this.store.dispatch(command));
+  }
+
+  private touchesLock(command: EditCommand): boolean {
+    if (command.type === 'batch') return command.commands.some((item) => this.touchesLock(item));
+    if (!('entityId' in command)) return false;
+    if (this.isLocked(command.entityId)) return true;
+    if (command.type === 'entity.reparent' && command.parentId && this.isLocked(command.parentId)) return true;
+    if (['entity.delete', 'entity.reparent', 'entity.transform', 'entity.move', 'entity.enabled'].includes(command.type)) {
+      const { project, entityView } = this.getSnapshot();
+      return branchHasLock(project.scenes[0], entityView.locked, command.entityId);
+    }
+    return false;
+  }
   undo() { return this.run(() => this.store.undo()); }
   redo() { return this.run(() => this.store.redo()); }
 

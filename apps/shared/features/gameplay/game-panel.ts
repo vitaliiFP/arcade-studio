@@ -1,3 +1,4 @@
+import { capturePrefabParts } from '@arcade/core';
 import type { Action, CollisionRule, GameDefinition, Prefab } from '@arcade/core';
 import type { StudioSession } from '@arcade/editor';
 import { actionFields, actorFields, Fields, layersOf, optionIds, ruleLayers, valueFields } from './fields';
@@ -132,9 +133,27 @@ export function mountGamePanel(host: HTMLElement, session: StudioSession, report
       const actor = actorFields(fields, current.actor, prefabs);
       readCurrent = () => {
         game = { ...game, prefabs: {
-          ...game.prefabs, [prefabId]: { sprite: { type: 'sprite', assetId: assetId(), opacity: opacity(), size: size() }, actor: actor() },
+          ...game.prefabs, [prefabId]: { ...current, sprite: { ...current.sprite, assetId: assetId(), opacity: opacity(), size: size() }, actor: actor() },
         } };
       };
+      const scene = project.scenes[0];
+      const roots = Object.values(scene.entities).map(({ id, name }) => [id, name] as const);
+      if (roots.length) {
+        const source = fields.choice('Prefab branch source', roots, session.getSnapshot().selectedEntityIds[0] ?? roots[0]![0]).read;
+        content.append(button('Copy scene branch into prefab', () => {
+          readCurrent();
+          const parts = capturePrefabParts(scene, source(), game.actors);
+          game = { ...game, prefabs: { ...game.prefabs, [prefabId]: { ...game.prefabs[prefabId]!, parts } } };
+          draw();
+        }));
+      }
+      if (current.parts) {
+        content.append(element('p', `${Object.keys(current.parts.entities).length} prefab parts`), button('Clear prefab parts', () => {
+          readCurrent();
+          game = { ...game, prefabs: { ...game.prefabs, [prefabId]: { ...game.prefabs[prefabId]!, parts: undefined } } };
+          draw();
+        }));
+      }
       content.append(button('Remove prefab', () => { game = { ...game, prefabs: without(game.prefabs, prefabId) }; prefabId = ''; draw(); }));
       return;
     }

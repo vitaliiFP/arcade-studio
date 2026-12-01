@@ -1,3 +1,4 @@
+import { mountSpriteFields } from '../features/inspector/sprite-fields';
 import { mountEntityActions } from '../features/hierarchy/entity-actions';
 import { mountTextPanel } from '../features/text/text-panel';
 import { mountGamePanel } from '../features/gameplay/game-panel';
@@ -123,7 +124,7 @@ export function mountTools(host: HTMLElement, viewport: HTMLElement, session: St
 
   const inspector = viewport.closest('.workspace')?.querySelector<HTMLElement>('.inspector-tools');
   const extras = inspector ? [
-    mountGamePanel(inspector, session, report), mountEntityActions(inspector, session, report), mountAssetPanel(inspector, session, report),
+    mountSpriteFields(inspector, session, report), mountGamePanel(inspector, session, report), mountEntityActions(inspector, session, report), mountAssetPanel(inspector, session, report),
     mountLogic(inspector, session, report), mountTimeline(inspector, session, report),
     mountAudio(inspector, session, report), mountTextPanel(inspector, session, report),
   ] : [];

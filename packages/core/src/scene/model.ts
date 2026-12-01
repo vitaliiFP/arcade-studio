@@ -6,6 +6,7 @@ export interface Sprite {
   readonly type: 'sprite';
   readonly assetId: AssetId;
   readonly opacity: number;
+  readonly tint?: string;
   readonly size: Vector2;
 }
 
@@ -25,7 +26,7 @@ export interface Scene {
   readonly rootEntityIds: readonly string[];
 }
 
-export function getEntity(scene: Scene, id: string): Entity | undefined {
+export function getEntity(scene: Pick<Scene, 'entities'>, id: string): Entity | undefined {
   return Object.hasOwn(scene.entities, id) ? scene.entities[id] : undefined;
 }
 

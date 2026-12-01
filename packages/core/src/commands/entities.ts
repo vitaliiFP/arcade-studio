@@ -1,3 +1,4 @@
+import { allGameActors } from '../game/prefab';
 import { DomainError } from '../project/error';
 import type { Project } from '../project/model';
 import { getEntity, type Entity, type Scene } from '../scene/model';
@@ -5,7 +6,7 @@ import type { TextComponent } from '../scene/text';
 import { duplicateSubtree, removeSubtree, reorderEntity, reparentEntity } from './hierarchy';
 import type { EntityCommand } from './types';
 
-type PropertyCommand = Extract<EntityCommand, { type: 'entity.move' | 'entity.rename' | 'entity.transform' | 'entity.text' | 'entity.sprite' }>;
+type PropertyCommand = Extract<EntityCommand, { type: 'entity.move' | 'entity.rename' | 'entity.transform' | 'entity.text' | 'entity.sprite' | 'entity.sprite-style' | 'entity.enabled' }>;
 
 function sameText(a?: TextComponent, b?: TextComponent) {
   return a === b || Boolean(a && b && a.content === b.content && a.fontSize === b.fontSize && a.color === b.color &&
@@ -21,6 +22,13 @@ function editProperties(entity: Entity, command: PropertyCommand): Entity {
     }
     case 'entity.text':
       return sameText(entity.text, command.text) ? entity : { ...entity, text: command.text ? { ...command.text } : undefined };
+    case 'entity.enabled':
+      return command.enabled === entity.enabled ? entity : { ...entity, enabled: command.enabled };
+    case 'entity.sprite-style':
+      if (!sprite) throw new DomainError('invalid-sprite', 'Apply a sprite before editing its appearance.');
+      if (sprite.opacity === command.opacity && sprite.tint === command.tint &&
+          sprite.size.x === command.size.x && sprite.size.y === command.size.y) return entity;
+      return { ...entity, components: [previous, { ...sprite, opacity: command.opacity, size: { ...command.size }, tint: command.tint }] };
     case 'entity.sprite':
       return sprite?.assetId === command.assetId ? entity : { ...entity, components: [previous, sprite ? { ...sprite, assetId: command.assetId } : {
         type: 'sprite', assetId: command.assetId, opacity: 1, size: { x: 64, y: 64 },
@@ -43,7 +51,7 @@ function projectWithoutEntities(project: Project, scene: Scene): Project {
   let next: Project = { ...project, scenes: [scene] };
   if (game) {
     const actors = Object.fromEntries(Object.entries(game.actors).filter(([id]) => Object.hasOwn(scene.entities, id)));
-    const layers = new Set([...Object.values(actors), ...Object.values(game.prefabs).map(({ actor }) => actor)].map(({ collider }) => collider?.layer));
+    const layers = new Set(allGameActors({ ...game, actors }).map(({ collider }) => collider?.layer));
     next = { ...next, game: { ...game, actors, collisions: game.collisions.filter(({ layers: pair }) => pair.every((layer) => layers.has(layer))) } };
   }
   if (animation) {

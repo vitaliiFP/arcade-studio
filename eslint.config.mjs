@@ -12,7 +12,7 @@ export default tseslint.config(
       'packages/runtime/src/simulation/**/*.ts',
       'packages/runtime/src/logic/node-effects.ts',
       'packages/runtime/src/playback/{transition,audio-cue}.ts',
-      'packages/runtime/src/world/{hierarchy,view}.ts',
+      'packages/runtime/src/world/{hierarchy,prefab,view}.ts',
     ],
     rules: {
       'no-restricted-globals': ['error', {

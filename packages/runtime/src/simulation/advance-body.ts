@@ -11,11 +11,15 @@ export function advanceBody(
   body: Readonly<Body>, actor: Actor, input: Input, settings: Project['settings'],
   seed: number, inherited: Vector2,
 ) {
-  const { movement, shooting, spawn } = actor;
+  const { shooting, spawn } = actor;
+  const bodyType = body.actor?.bodyType ?? 'dynamic';
+  const movement = bodyType === 'static' ? undefined : actor.movement;
   let { x, y, vx, vy, cooldown, timer } = body;
   let shot: PendingSpawn | undefined;
   let timedSpawn: PendingSpawn | undefined;
-  if (movement) {
+  if (bodyType === 'static') {
+    vx = vy = 0;
+  } else if (movement) {
     const [left, right, up, down] = movement.keys;
     const dx = Number(input.has(right)) - Number(input.has(left));
     const dy = Number(input.has(down)) - Number(input.has(up));
@@ -55,7 +59,7 @@ export function advanceBody(
       };
     }
   }
-  vy = clamp(vy + (body.actor?.gravity ?? 0) * fixedStep, -1200, 1200);
+  vy = clamp(vy + (bodyType === 'dynamic' ? body.actor?.gravity ?? 0 : 0) * fixedStep, -1200, 1200);
   x += vx * fixedStep;
   y += vy * fixedStep;
   const { width, height } = settings;

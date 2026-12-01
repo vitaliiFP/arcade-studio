@@ -29,7 +29,10 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
   const world = new Container();
   const grid = new Graphics();
   const caption = new Text({ text: '', style: { fontFamily: 'monospace', fontSize: 11, fill: 0x7e98a8 } });
-  world.addChild(grid, caption);
+  const spriteLayer = new Container();
+  const textLayer = new Container();
+  const worldMatrix = new Matrix();
+  world.addChild(grid, caption, spriteLayer, textLayer);
   app.stage.addChild(world);
   host.append(canvas);
 
@@ -188,7 +191,7 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
       views.delete(id);
       view.node.destroy({ children: true });
     }
-    for (const object of next.objects) {
+    for (const [index, object] of next.objects.entries()) {
       let view = views.get(object.id);
       if (!view) {
         const node = new Container();
@@ -198,9 +201,10 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
         node.addChild(image, graphics);
         view = { node, graphics, image };
         views.set(object.id, view);
+        spriteLayer.addChild(node);
       }
-      world.addChild(view.node);
-      view.node.setFromMatrix(new Matrix(...object.matrix));
+      if (spriteLayer.children[index] !== view.node) spriteLayer.setChildIndex(view.node, index);
+      view.node.setFromMatrix(worldMatrix.set(...object.matrix));
       const url = next.images?.[object.sprite.assetId]?.url;
       if (view.sprite !== object.sprite || view.selected !== object.selected || view.url !== url) {
         const texture = url ? textureFor(url) : undefined;
@@ -210,6 +214,7 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
           view.image.width = object.sprite.size.x;
           view.image.height = object.sprite.size.y;
           view.image.alpha = object.sprite.opacity;
+          view.image.tint = object.sprite.tint ?? 0xffffff;
         }
         drawObject(view.graphics, object, !texture);
         view.sprite = object.sprite;
@@ -223,7 +228,7 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
       labels.delete(id);
       view.node.destroy({ children: true });
     }
-    for (const label of next.labels) {
+    for (const [index, label] of next.labels.entries()) {
       let view = labels.get(label.id);
       if (!view) {
         const node = new Container();
@@ -232,9 +237,10 @@ export async function mountPixi(host: HTMLElement, interaction: ViewportInteract
         node.addChild(text, outline);
         view = { node, text, outline };
         labels.set(label.id, view);
+        textLayer.addChild(node);
       }
-      world.addChild(view.node);
-      view.node.setFromMatrix(new Matrix(...label.matrix));
+      if (textLayer.children[index] !== view.node) textLayer.setChildIndex(view.node, index);
+      view.node.setFromMatrix(worldMatrix.set(...label.matrix));
       const { content, color, fontSize, opacity, align } = label.text;
       const previous = view.style;
       if (!previous || content !== previous.content || color !== previous.color || fontSize !== previous.fontSize ||

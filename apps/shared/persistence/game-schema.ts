@@ -1,11 +1,12 @@
 import { z } from 'zod';
-import { gameKeys } from '@arcade/core';
+import { bodyTypes, gameKeys } from '@arcade/core';
 
 export const vectorSchema = z.strictObject({ x: z.number(), y: z.number() });
 const key = z.enum(gameKeys);
 const prefab = z.string();
 const variable = z.union([z.number(), z.boolean()]);
 export const actorSchema = z.strictObject({
+  bodyType: z.enum(bodyTypes).optional(),
   collider: z.strictObject({
     shape: z.enum(['box', 'circle']), size: vectorSchema, layer: z.string(),
     mask: z.array(z.string()), offset: vectorSchema.optional(),
@@ -17,7 +18,21 @@ export const actorSchema = z.strictObject({
   spawn: z.strictObject({ prefab, interval: z.number(), min: vectorSchema, max: vectorSchema, velocity: vectorSchema }).optional(),
 });
 export const spriteSchema = z.strictObject({
-  type: z.literal('sprite'), assetId: z.string(), opacity: z.number(), size: vectorSchema,
+  type: z.literal('sprite'), assetId: z.string(), opacity: z.number(), tint: z.string().optional(), size: vectorSchema,
+});
+const transform = z.strictObject({
+  type: z.literal('transform'), position: vectorSchema, rotation: z.number(), scale: vectorSchema,
+});
+export const entitySchema = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  enabled: z.boolean(),
+  childrenIds: z.array(z.string()),
+  text: z.strictObject({
+    type: z.literal('text'), content: z.string(), fontSize: z.number(), color: z.string(),
+    opacity: z.number(), align: z.enum(['left', 'center', 'right']), variable: z.string().optional(),
+  }).optional(),
+  components: z.union([z.tuple([transform]), z.tuple([transform, spriteSchema])]),
 });
 export const actionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('reflect'), target: z.enum(['a', 'b']), axis: z.enum(['x', 'y']) }),
@@ -29,7 +44,9 @@ export const actionSchema = z.discriminatedUnion('type', [
 ]);
 export const gameSchema = z.strictObject({
   actors: z.record(z.string(), actorSchema),
-  prefabs: z.record(z.string(), z.strictObject({ actor: actorSchema, sprite: spriteSchema })),
+  prefabs: z.record(z.string(), z.strictObject({ actor: actorSchema, sprite: spriteSchema, parts: z.strictObject({
+    rootEntityIds: z.array(z.string()), entities: z.record(z.string(), entitySchema), actors: z.record(z.string(), actorSchema),
+  }).optional() })),
   variables: z.record(z.string(), variable),
   collisions: z.array(z.strictObject({ layers: z.tuple([z.string(), z.string()]), actions: z.array(actionSchema) })),
   hud: z.string().optional(), seed: z.number(),

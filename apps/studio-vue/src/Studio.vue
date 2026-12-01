@@ -56,9 +56,15 @@ onScopeDispose(() => {
         <div class="panel-heading"><h2>Hierarchy</h2><button class="add-button" @click="report(session.add())"><span aria-hidden="true">＋</span> Add entity</button></div>
         <div class="scene-title"><span aria-hidden="true">▾</span> <span aria-hidden="true">▦</span> {{ scene.name }}</div>
         <ul class="entity-list">
-          <li v-for="{ entity, depth } in rows" :key="entity.id">
-            <button class="entity-row" :style="{ paddingInlineStart: `${14 + depth * 18}px` }" :aria-pressed="selected?.id === entity.id" @click="session.select(entity.id)">
+          <li v-for="{ entity, depth } in rows" :key="entity.id" class="entity-entry" :style="{ paddingInlineStart: `${depth * 16}px` }">
+            <button v-if="entity.childrenIds.length" class="branch-toggle" :aria-label="`Toggle ${entity.name} branch`"
+              :aria-expanded="!snapshot.entityView.collapsed.includes(entity.id)" @click="report(session.toggleEntityView(entity.id, 'collapsed'))">
+              <span aria-hidden="true">{{ snapshot.entityView.collapsed.includes(entity.id) ? '▸' : '▾' }}</span>
+            </button>
+            <button class="entity-row" :data-hidden-in-editor="snapshot.entityView.hidden.includes(entity.id)" :aria-pressed="selected?.id === entity.id" @click="session.select(entity.id)">
               <span :class="['entity-icon', entity.components[1]?.assetId]" aria-hidden="true">◇</span>{{ entity.name }}
+              <span v-if="snapshot.entityView.hidden.includes(entity.id)" class="entity-state" aria-hidden="true">Hidden</span>
+              <span v-if="snapshot.entityView.locked.includes(entity.id)" class="entity-state" aria-hidden="true">Locked</span>
             </button>
           </li>
         </ul>
@@ -82,7 +88,7 @@ onScopeDispose(() => {
         <div class="panel-heading"><h2>Inspector</h2></div>
         <template v-if="selected">
           <div class="selection"><span :class="['entity-icon', selected.components[1]?.assetId]" aria-hidden="true">◇</span><strong>{{ selected.name }}</strong></div>
-          <div :key="selected.id" class="inspector-fields">
+          <fieldset :key="selected.id" class="inspector-fields" :disabled="session.isLocked(selected.id)">
             <label class="field full"><span>Name</span><input :key="selected.name" :value="selected.name" @keydown="editKey($event.key, $event.currentTarget as HTMLInputElement)" @blur="report(commitName(session, selected, $event.currentTarget as HTMLInputElement))" /></label>
             <h3>Transform</h3>
             <div class="field-grid">
@@ -92,7 +98,7 @@ onScopeDispose(() => {
               </label>
             </div>
             <template v-if="selected.components[1]"><h3>Sprite</h3><div class="sprite-value"><span>Asset</span><strong>{{ selected.components[1].assetId }}</strong></div></template>
-          </div>
+          </fieldset>
         </template>
         <p v-else class="empty">Select an entity to inspect its properties.</p>
         <div class="inspector-tools" />

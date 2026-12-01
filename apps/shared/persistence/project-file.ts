@@ -1,26 +1,11 @@
 import { animatedProperties, easings, assertProject, DomainError, type Project } from '@arcade/core';
 import { z } from 'zod';
 
-import { gameSchema, logicSchema, spriteSchema, vectorSchema as vector } from './game-schema';
-const transform = z.strictObject({
-  type: z.literal('transform'), position: vector, rotation: z.number(), scale: vector,
-});
-const sprite = spriteSchema;
-const entity = z.strictObject({
-  id: z.string(),
-  name: z.string(),
-  enabled: z.boolean(),
-  childrenIds: z.array(z.string()),
-  text: z.strictObject({
-    type: z.literal('text'), content: z.string(), fontSize: z.number(), color: z.string(),
-    opacity: z.number(), align: z.enum(['left', 'center', 'right']), variable: z.string().optional(),
-  }).optional(),
-  components: z.union([z.tuple([transform]), z.tuple([transform, sprite])]),
-});
+import { entitySchema, gameSchema, logicSchema } from './game-schema';
 const scene = z.strictObject({
   id: z.string(),
   name: z.string(),
-  entities: z.record(z.string(), entity),
+  entities: z.record(z.string(), entitySchema),
   rootEntityIds: z.array(z.string()),
 });
 const projectV1 = z.strictObject({

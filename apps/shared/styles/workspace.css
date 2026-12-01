@@ -151,3 +151,16 @@ h2, h3 { margin: 0; font-size: .875rem; font-weight: 650; }
 .game-footer { display: flex; justify-content: flex-end; align-items: center; gap: 12px; position: sticky; bottom: 0; padding: 10px 14px; background: #15212c; border-top: 1px solid var(--border); }
 .game-footer .error { flex: 1; margin: 0; }
 .tool-fields .field input[type="color"] { padding: 3px; }
+
+.entity-entry { display: flex; align-items: center; gap: 3px; }
+.branch-toggle { flex: none; padding: 3px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); }
+.branch-toggle:hover { background: #202e3b; }
+.entity-state { color: #a3afb9; font-size: .66rem; }
+.entity-row[data-hidden-in-editor="true"] { color: var(--muted); }
+.inspector-fields, .sprite-fields, .tool-fields fieldset { min-inline-size: 0; border: 0; margin: 0; }
+.sprite-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; padding: 6px 12px 12px; }
+.sprite-fields[hidden] { display: none; }
+.sprite-fields legend { color: var(--muted); font-size: .8rem; padding-inline: 4px; }
+.sprite-fields input { width: 100%; }
+.tool-fields button[aria-pressed="true"] { border-color: var(--accent); }
+.asset-thumbnail { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; }
